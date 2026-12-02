@@ -1,6 +1,6 @@
 # Android app template
 
-Shared starter for Postpole Apps small, offline Android apps.
+Shared starter for Postpole Apps small Android apps. Your data is stored on your device.
 
 ## What's inside
 - Kotlin, Jetpack Compose (Material 3, light/dark/dynamic colour, edge-to-edge)
