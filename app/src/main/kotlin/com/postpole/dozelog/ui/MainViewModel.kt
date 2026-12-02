@@ -15,7 +15,7 @@ import javax.inject.Inject
 
 data class ThemeState(val mode: ThemeMode = ThemeMode.SYSTEM, val dynamicColor: Boolean = true)
 
-/** Activity-level state: theme for [com.postpole.dozelog.ui.theme.TemplateTheme] and screen-view logging. */
+/** Activity-level state: theme for [com.postpole.dozelog.ui.theme.DozelogTheme] and screen-view logging. */
 @HiltViewModel
 class MainViewModel @Inject constructor(
     settings: SettingsRepository,

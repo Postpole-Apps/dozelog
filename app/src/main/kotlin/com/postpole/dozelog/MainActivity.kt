@@ -19,7 +19,7 @@ import com.postpole.dozelog.analytics.Analytics
 import com.postpole.dozelog.data.ThemeMode
 import com.postpole.dozelog.ui.AppNavHost
 import com.postpole.dozelog.ui.MainViewModel
-import com.postpole.dozelog.ui.theme.TemplateTheme
+import com.postpole.dozelog.ui.theme.DozelogTheme
 import com.postpole.dozelog.update.InAppUpdate
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            TemplateTheme(darkTheme = dark, dynamicColor = theme.dynamicColor) {
+            DozelogTheme(darkTheme = dark, dynamicColor = theme.dynamicColor) {
                 AppNavHost(onScreen = viewModel::onScreen)
                 if (updateReady && !dismissed) {
                     AlertDialog(

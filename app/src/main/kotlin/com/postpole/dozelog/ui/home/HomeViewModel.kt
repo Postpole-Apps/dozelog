@@ -34,7 +34,7 @@ class HomeViewModel @Inject constructor(
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
             dao.insert(Item(title = trimmed, createdAt = now))
-            // Adding an item is the template's "positive action"; apps should call this from their own.
+            // Adding an item is the positive action that can request an in-app review.
             if (review.recordPositiveAction()) _reviewRequests.trySend(Unit)
         }
     }

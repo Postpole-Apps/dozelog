@@ -20,7 +20,7 @@ class NoOpAnalyticsTest {
         analytics.recordNonFatal(IllegalStateException("boom"))
     }
 
-    /** The template has no google-services.json, so Firebase is not initialised and we must fall back. */
+    /** This app has no google-services.json, so Firebase is not initialised and we must fall back. */
     @Test
     fun createAnalytics_withoutFirebaseConfig_returnsNoOp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
