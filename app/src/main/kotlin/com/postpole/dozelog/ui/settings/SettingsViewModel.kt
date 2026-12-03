@@ -1,20 +1,11 @@
 package com.postpole.dozelog.ui.settings
 
-import android.content.ContentResolver
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.postpole.dozelog.analytics.Analytics
-import com.postpole.dozelog.analytics.AnalyticsEvents
-import com.postpole.dozelog.analytics.AnalyticsParams
 import com.postpole.dozelog.billing.BillingRepository
-import com.postpole.dozelog.data.BackupRepository
-import com.postpole.dozelog.data.InvalidBackupException
 import com.postpole.dozelog.data.SettingsRepository
 import com.postpole.dozelog.data.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,16 +13,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** One-shot results shown as a snackbar. */
 sealed interface SettingsEvent {
-    data class Exported(val count: Int) : SettingsEvent
-    data object ExportFailed : SettingsEvent
-    data class Imported(val count: Int) : SettingsEvent
-    data object ImportInvalid : SettingsEvent
-    data object ImportFailed : SettingsEvent
     data object RestoreChecked : SettingsEvent
     data object RestoreFailed : SettingsEvent
 }
@@ -40,8 +25,6 @@ sealed interface SettingsEvent {
 class SettingsViewModel @Inject constructor(
     private val billing: BillingRepository,
     private val settings: SettingsRepository,
-    private val backup: BackupRepository,
-    private val analytics: Analytics,
 ) : ViewModel() {
     val isPro: StateFlow<Boolean> = billing.isPro
 
@@ -66,60 +49,4 @@ class SettingsViewModel @Inject constructor(
             _events.trySend(if (billing.restore()) SettingsEvent.RestoreChecked else SettingsEvent.RestoreFailed)
         }
     }
-
-    fun exportJson(resolver: ContentResolver, uri: Uri) = export(resolver, uri, "json") { backup.exportJson(it) }
-
-    fun exportCsv(resolver: ContentResolver, uri: Uri) = export(resolver, uri, "csv") { backup.exportItemsCsv(it) }
-
-    private fun export(
-        resolver: ContentResolver,
-        uri: Uri,
-        format: String,
-        write: suspend (java.io.OutputStream) -> Int,
-    ) {
-        viewModelScope.launch {
-            try {
-                val count = withContext(Dispatchers.IO) {
-                    val out = resolver.openOutputStream(uri, "wt") ?: error("Could not open $uri for writing")
-                    out.use { write(it) }
-                }
-                if (format == "json") {
-                    analytics.logEvent(
-                        AnalyticsEvents.BACKUP_EXPORTED,
-                        mapOf(AnalyticsParams.FORMAT to format, AnalyticsParams.ITEM_COUNT to count),
-                    )
-                }
-                _events.trySend(SettingsEvent.Exported(count))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                analytics.recordNonFatal(BackupException("Export ($format) failed", e))
-                _events.trySend(SettingsEvent.ExportFailed)
-            }
-        }
-    }
-
-    fun importJson(resolver: ContentResolver, uri: Uri) {
-        viewModelScope.launch {
-            try {
-                val count = withContext(Dispatchers.IO) {
-                    val input = resolver.openInputStream(uri) ?: error("Could not open $uri for reading")
-                    input.use { backup.importJson(it) }
-                }
-                analytics.logEvent(AnalyticsEvents.BACKUP_IMPORTED, mapOf(AnalyticsParams.ITEM_COUNT to count))
-                _events.trySend(SettingsEvent.Imported(count))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: InvalidBackupException) {
-                // User picked a wrong/newer file: expected, not a crash-worthy event.
-                _events.trySend(SettingsEvent.ImportInvalid)
-            } catch (e: Exception) {
-                analytics.recordNonFatal(BackupException("Import failed", e))
-                _events.trySend(SettingsEvent.ImportFailed)
-            }
-        }
-    }
 }
-
-/** Wraps a backup I/O failure so Crashlytics groups them as one non-fatal type. */
-class BackupException(message: String, cause: Throwable) : Exception(message, cause)
