@@ -6,10 +6,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import com.postpole.dozelog.analytics.Analytics
-import com.postpole.dozelog.analytics.AnalyticsEvents
-import com.postpole.dozelog.analytics.AnalyticsParams
-import com.postpole.dozelog.analytics.NoOpAnalytics
+import com.postpole.dozelog.telemetry.AllowedEvent
+import com.postpole.dozelog.telemetry.AllowedParam
+import com.postpole.dozelog.telemetry.NoOpTelemetry
+import com.postpole.dozelog.telemetry.ProductParam
+import com.postpole.dozelog.telemetry.Telemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -39,7 +40,7 @@ class BillingRepository(
     private val maxAcknowledgeAttempts: Int = 3,
     private val acknowledgeBackoffMs: Long = 500,
     private val log: (String) -> Unit = { Log.w("BillingRepository", it) },
-    private val analytics: Analytics = NoOpAnalytics,
+    private val telemetry: Telemetry = NoOpTelemetry,
 ) {
     private enum class Source { PURCHASE_FLOW, REFRESH }
 
@@ -95,11 +96,11 @@ class BillingRepository(
                 _price.value = null
                 _productUnavailable.value = true
             }
-            ProductResult.Failed -> analytics.recordNonFatal(BillingException("Product details query failed"))
+            ProductResult.Failed -> telemetry.recordNonFatal(BillingException("Product details query failed"))
         }
         val owned = gateway.queryPurchases()
         if (owned == null) {
-            analytics.recordNonFatal(BillingException("Purchases query failed"))
+            telemetry.recordNonFatal(BillingException("Purchases query failed"))
             return false
         }
         applyPurchases(owned, revokeIfAbsent = true, source = Source.REFRESH)
@@ -117,9 +118,9 @@ class BillingRepository(
     fun launchPurchase(activity: Activity): Boolean {
         val launched = gateway.launchPurchase(activity)
         if (launched) {
-            analytics.logEvent(AnalyticsEvents.PURCHASE_STARTED)
+            telemetry.log(AllowedEvent.PURCHASE_STARTED, mapOf(AllowedParam.PRODUCT to ProductParam.PRO))
         } else {
-            analytics.recordNonFatal(BillingException("Could not launch purchase flow"))
+            telemetry.recordNonFatal(BillingException("Could not launch purchase flow"))
             _messages.trySend(BillingMessage.LAUNCH_FAILED)
         }
         return launched
@@ -133,7 +134,7 @@ class BillingRepository(
             PurchaseUpdate.Canceled -> Unit
             is PurchaseUpdate.Error -> {
                 log("Purchase failed with code ${update.code}")
-                analytics.recordNonFatal(BillingException("Purchase failed with code ${update.code}"))
+                telemetry.recordNonFatal(BillingException("Purchase failed with code ${update.code}"))
                 _messages.trySend(BillingMessage.PURCHASE_ERROR)
             }
         }
@@ -152,20 +153,12 @@ class BillingRepository(
         }
     }
 
-    /** `purchase` (with value + currency) for a fresh buy, `purchase_restored` when found on refresh/restore. */
+    /** `purchase` for a fresh buy, `purchase_restored` when found on refresh/restore. Neither carries a price. */
     private fun logPurchaseEvent(source: Source) {
+        val product = mapOf<AllowedParam, Any>(AllowedParam.PRODUCT to ProductParam.PRO)
         when (source) {
-            Source.PURCHASE_FLOW -> {
-                val product = loadedProduct
-                val params = buildMap<String, Any> {
-                    if (product != null && product.priceMicros > 0 && product.currencyCode.isNotEmpty()) {
-                        put(AnalyticsParams.VALUE, product.priceMicros / 1_000_000.0)
-                        put(AnalyticsParams.CURRENCY, product.currencyCode)
-                    }
-                }
-                analytics.logEvent(AnalyticsEvents.PURCHASE, params)
-            }
-            Source.REFRESH -> analytics.logEvent(AnalyticsEvents.PURCHASE_RESTORED)
+            Source.PURCHASE_FLOW -> telemetry.log(AllowedEvent.PURCHASE, product)
+            Source.REFRESH -> telemetry.log(AllowedEvent.PURCHASE_RESTORED, product)
         }
     }
 
@@ -180,7 +173,7 @@ class BillingRepository(
                 backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF_MS)
             }
         }
-        analytics.recordNonFatal(BillingException("Acknowledge failed after $maxAcknowledgeAttempts attempts"))
+        telemetry.recordNonFatal(BillingException("Acknowledge failed after $maxAcknowledgeAttempts attempts"))
     }
 
     private suspend fun connectWithRetry(): Boolean {

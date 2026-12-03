@@ -19,7 +19,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import com.postpole.dozelog.telemetry.AllowedEvent
+import com.postpole.dozelog.telemetry.AllowedParam
+import com.postpole.dozelog.telemetry.Breadcrumb
+import com.postpole.dozelog.telemetry.CrashKey
+import com.postpole.dozelog.telemetry.EntitlementParam
+import com.postpole.dozelog.telemetry.ProductParam
+import com.postpole.dozelog.telemetry.ScreenName
+import com.postpole.dozelog.telemetry.Telemetry
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 private class FakeGateway : BillingGateway {
     val updatesFlow = MutableSharedFlow<PurchaseUpdate>(extraBufferCapacity = 16)
@@ -264,56 +273,61 @@ class BillingRepositoryTest {
         assertEquals(null, repo.price.value)
     }
 
-    private class RecordingAnalytics : com.postpole.dozelog.analytics.Analytics {
-        val events = mutableListOf<Pair<String, Map<String, Any>>>()
-        val nonFatals = mutableListOf<Throwable>()
-        override fun logEvent(name: String, params: Map<String, Any>) { events += name to params }
-        override fun setUserProperty(name: String, value: String?) = Unit
-        override fun logScreenView(screenName: String) = Unit
-        override fun recordNonFatal(throwable: Throwable) { nonFatals += throwable }
+    private class FakeTelemetry : Telemetry {
+        val events = CopyOnWriteArrayList<Pair<AllowedEvent, Map<AllowedParam, Any>>>()
+        val nonFatals = CopyOnWriteArrayList<Throwable>()
+        override fun log(event: AllowedEvent, params: Map<AllowedParam, Any>) { events += event to params }
+        override fun screen(screen: ScreenName) = Unit
+        override fun setEntitlement(value: EntitlementParam) = Unit
+        override fun crashKey(key: CrashKey, value: Any) = Unit
+        override fun breadcrumb(b: Breadcrumb) = Unit
+        override fun recordNonFatal(t: Throwable) { nonFatals += t }
     }
 
-    private fun TestScope.repoWith(analytics: com.postpole.dozelog.analytics.Analytics): BillingRepository {
+    private fun TestScope.repoWith(telemetry: Telemetry): BillingRepository {
         val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
         dataStore = PreferenceDataStoreFactory.create(scope = scope) { File(tmp.root, "a.preferences_pb") }
         return BillingRepository(
             gateway, dataStore, scope,
             maxConnectAttempts = 3, initialBackoffMs = 10,
             maxAcknowledgeAttempts = 3, acknowledgeBackoffMs = 10,
-            log = {}, analytics = analytics,
+            log = {}, telemetry = telemetry,
         )
     }
 
-    @Test fun purchaseFlow_logsPurchaseWithValueAndCurrency() = runTest {
-        val analytics = RecordingAnalytics()
-        val repo = repoWith(analytics)
+    @Test fun purchaseFlow_logsPurchaseWithProductOnly() = runTest {
+        val telemetry = FakeTelemetry()
+        val repo = repoWith(telemetry)
         gateway.product = ProductResult.Loaded("₹499", priceMicros = 499_000_000, currencyCode = "INR")
         repo.start()
         advanceUntilIdle()
         gateway.updatesFlow.emit(PurchaseUpdate.Purchases(listOf(purchased)))
         advanceUntilIdle()
-        val purchase = analytics.events.single { it.first == "purchase" }.second
-        assertEquals(499.0, purchase["value"])
-        assertEquals("INR", purchase["currency"])
+        val purchase = telemetry.events.single { it.first == AllowedEvent.PURCHASE }.second
+        assertEquals(mapOf<AllowedParam, Any>(AllowedParam.PRODUCT to ProductParam.PRO), purchase)
     }
 
     @Test fun refreshFindingPurchase_logsRestoredNotPurchase() = runTest {
-        val analytics = RecordingAnalytics()
-        val repo = repoWith(analytics)
+        val telemetry = FakeTelemetry()
+        val repo = repoWith(telemetry)
         gateway.owned = listOf(purchased.copy(acknowledged = true))
         repo.start()
         advanceUntilIdle()
-        assertEquals(listOf("purchase_restored"), analytics.events.map { it.first })
+        assertEquals(listOf(AllowedEvent.PURCHASE_RESTORED), telemetry.events.map { it.first })
+        assertEquals(
+            mapOf<AllowedParam, Any>(AllowedParam.PRODUCT to ProductParam.PRO),
+            telemetry.events.single().second,
+        )
     }
 
     @Test fun purchaseError_isRecordedAsNonFatal() = runTest {
-        val analytics = RecordingAnalytics()
-        val repo = repoWith(analytics)
+        val telemetry = FakeTelemetry()
+        val repo = repoWith(telemetry)
         repo.start()
         advanceUntilIdle()
         gateway.updatesFlow.emit(PurchaseUpdate.Error(6))
         advanceUntilIdle()
-        assertTrue(analytics.nonFatals.single() is BillingException)
+        assertTrue(telemetry.nonFatals.single() is BillingException)
     }
 
     @Test fun connect_givesUpAfterMaxAttempts() = runTest {

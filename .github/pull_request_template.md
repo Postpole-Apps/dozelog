@@ -1,0 +1,4 @@
+- [ ] Closes #
+- [ ] ./gradlew assembleDebug testDebugUnitTest lint passes (paste summary)
+- [ ] No baby data in analytics, Crashlytics, logs or ad requests (telemetry-allowlist.json unchanged, or the change is called out for review)
+- [ ] Contrast ratios listed for new text colours

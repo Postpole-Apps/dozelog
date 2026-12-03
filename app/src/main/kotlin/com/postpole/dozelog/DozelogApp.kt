@@ -8,10 +8,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import com.postpole.dozelog.analytics.Analytics
-import com.postpole.dozelog.analytics.AnalyticsEvents
 import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.data.PurgeJob
+import com.postpole.dozelog.telemetry.AllowedEvent
+import com.postpole.dozelog.telemetry.Breadcrumb
+import com.postpole.dozelog.telemetry.Telemetry
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,7 @@ import javax.inject.Inject
 @HiltAndroidApp
 class DozelogApp : Application() {
     @Inject lateinit var billing: BillingRepository
-    @Inject lateinit var analytics: Analytics
+    @Inject lateinit var telemetry: Telemetry
     @Inject lateinit var dataStore: DataStore<Preferences>
     @Inject lateinit var purgeJob: PurgeJob
     @Inject lateinit var clock: Clock
@@ -42,7 +43,8 @@ class DozelogApp : Application() {
     }
 
     private fun logLaunch() {
-        analytics.logEvent(AnalyticsEvents.APP_OPEN)
+        telemetry.breadcrumb(Breadcrumb.APP_START)
+        telemetry.log(AllowedEvent.APP_OPEN)
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             var first = false
             dataStore.edit {
@@ -51,7 +53,7 @@ class DozelogApp : Application() {
                     it[LAUNCHED_BEFORE] = true
                 }
             }
-            if (first) analytics.logEvent(AnalyticsEvents.FIRST_LAUNCH)
+            if (first) telemetry.log(AllowedEvent.FIRST_LAUNCH)
         }
     }
 
@@ -64,7 +66,7 @@ class DozelogApp : Application() {
                 throw e
             } catch (e: Exception) {
                 // The exception carries no row values; the purge just retries on the next launch.
-                analytics.recordNonFatal(e)
+                telemetry.recordNonFatal(e)
             }
         }
     }

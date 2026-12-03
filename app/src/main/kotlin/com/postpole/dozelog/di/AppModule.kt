@@ -6,8 +6,8 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
-import com.postpole.dozelog.analytics.Analytics
-import com.postpole.dozelog.analytics.createAnalytics
+import com.postpole.dozelog.telemetry.Telemetry
+import com.postpole.dozelog.telemetry.createTelemetry
 import com.postpole.dozelog.review.ReviewPolicy
 import com.postpole.dozelog.review.ReviewPrompter
 import com.postpole.dozelog.billing.BillingGateway
@@ -80,17 +80,17 @@ object AppModule {
     fun provideBillingRepository(
         gateway: BillingGateway,
         dataStore: DataStore<Preferences>,
-        analytics: Analytics,
+        telemetry: Telemetry,
     ): BillingRepository = BillingRepository(
         gateway = gateway,
         dataStore = dataStore,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        analytics = analytics,
+        telemetry = telemetry,
     )
 
     @Provides
     @Singleton
-    fun provideAnalytics(@ApplicationContext context: Context): Analytics = createAnalytics(context)
+    fun provideTelemetry(@ApplicationContext context: Context): Telemetry = createTelemetry(context)
 
     @Provides
     fun provideReviewPrompter(policy: ReviewPolicy): ReviewPrompter = policy
