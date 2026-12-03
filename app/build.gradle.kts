@@ -50,11 +50,11 @@ if (signingAnySet && !signingComplete) {
 }
 
 android {
-    namespace = "com.postpole.template"
+    namespace = "com.postpole.dozelog"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.postpole.template"
+        applicationId = "com.postpole.dozelog"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -110,8 +110,8 @@ kotlin {
     jvmToolchain(21)
 }
 
-// Firebase plugins are applied only when this app has its own google-services.json, so the bare
-// template (and CI) builds without it. Analytics falls back to a no-op in that case.
+// Firebase plugins are applied only when this app has its own google-services.json, so the app
+// (and CI) builds without it. Analytics falls back to a no-op in that case.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
     apply(plugin = "com.google.firebase.crashlytics")
