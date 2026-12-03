@@ -1,0 +1,122 @@
+package com.postpole.dozelog.data
+
+import com.postpole.dozelog.data.db.BreastSegment
+import com.postpole.dozelog.data.db.BreastSegmentDao
+import com.postpole.dozelog.data.db.LogEntry
+import com.postpole.dozelog.data.db.LogEntryDao
+import com.postpole.dozelog.data.id.DeviceIdProvider
+import com.postpole.dozelog.domain.totals.TotalsEngine
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Entries and their breast segments, as the inputs of [TotalsEngine]. */
+data class LogSlice(val entries: List<LogEntry>, val segments: List<BreastSegment>)
+
+@Singleton
+class EntryRepository @Inject constructor(
+    private val entries: LogEntryDao,
+    private val segments: BreastSegmentDao,
+    private val transactor: Transactor,
+    private val deviceIds: DeviceIdProvider,
+    private val clock: Clock,
+) {
+    suspend fun insert(entry: LogEntry, segmentRows: List<BreastSegment> = emptyList()) {
+        val device = deviceIds.get()
+        val now = clock.millis()
+        transactor.inTransaction {
+            entries.insert(entry.copy(updatedAt = now, deviceId = device))
+            segmentRows.forEach { segments.insert(it.copy(entryId = entry.id, updatedAt = now, deviceId = device)) }
+        }
+    }
+
+    /** Updates the entry, and inserts or updates each of [segmentRows]. */
+    suspend fun update(entry: LogEntry, segmentRows: List<BreastSegment> = emptyList()) {
+        val device = deviceIds.get()
+        transactor.inTransaction {
+            val previous = entries.getById(entry.id) ?: throw NoSuchElementException("Entry not found")
+            val now = clock.millis()
+            entries.update(
+                entry.copy(
+                    createdAt = previous.createdAt,
+                    updatedAt = nextUpdatedAt(now, previous.updatedAt),
+                    deviceId = device,
+                    deleted = previous.deleted,
+                ),
+            )
+            segmentRows.forEach { segment ->
+                val old = segments.getById(segment.id)
+                if (old == null) {
+                    segments.insert(segment.copy(entryId = entry.id, updatedAt = now, deviceId = device))
+                } else {
+                    segments.update(
+                        segment.copy(
+                            entryId = old.entryId,
+                            createdAt = old.createdAt,
+                            updatedAt = nextUpdatedAt(now, old.updatedAt),
+                            deviceId = device,
+                            deleted = old.deleted,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Soft-deletes the entry and its segments with one shared `updatedAt`. */
+    suspend fun softDelete(id: String) {
+        val device = deviceIds.get()
+        transactor.inTransaction {
+            val entry = entries.getById(id)?.takeUnless { it.deleted } ?: return@inTransaction
+            val ts = nextUpdatedAt(clock.millis(), entry.updatedAt, segments.maxUpdatedAtForEntry(id))
+            segments.softDeleteForEntry(id, ts, device)
+            entries.setDeleted(id, true, ts, device)
+        }
+    }
+
+    suspend fun undoDelete(id: String) {
+        val device = deviceIds.get()
+        transactor.inTransaction {
+            val entry = entries.getById(id)?.takeIf { it.deleted } ?: return@inTransaction
+            val ts = nextUpdatedAt(clock.millis(), entry.updatedAt)
+            entries.setDeleted(id, false, ts, device)
+            segments.undoForEntry(id, entry.updatedAt, ts, device)
+        }
+    }
+
+    /** Entries of the local [day] in [zone], including a sleep that began the night before. */
+    fun observeDay(babyId: String, day: LocalDate, zone: ZoneId): Flow<LogSlice> {
+        val range = TotalsEngine.dayRange(day, zone)
+        return observeRange(babyId, range.start, range.end)
+    }
+
+    /** Entries starting in `[from, to)`, plus any entry that began earlier and runs past [from]. */
+    fun observeRange(babyId: String, from: Instant, to: Instant): Flow<LogSlice> {
+        val fromMs = from.toEpochMilli()
+        val toMs = to.toEpochMilli()
+        return combine(
+            entries.observeOverlapping(babyId, fromMs, toMs),
+            segments.observeOverlapping(babyId, fromMs, toMs),
+        ) { e, s -> LogSlice(e, s) }
+    }
+
+    /** Most recent completed BREAST or BOTTLE entry. */
+    fun latestFeed(babyId: String): Flow<LogEntry?> = entries.latestFeed(babyId)
+
+    /** Running timers (`endAt == null`), newest first. */
+    fun running(babyId: String): Flow<List<LogEntry>> = entries.running(babyId)
+
+    fun countAllActive(): Flow<Int> = entries.countAllActive()
+
+    /** Distinct local days (in [zone]) that have at least one entry, oldest first. */
+    fun distinctDaysWithEntries(babyId: String, zone: ZoneId): Flow<List<LocalDate>> =
+        entries.observeStartTimes(babyId).map { starts ->
+            starts.map { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }.distinct()
+        }
+}

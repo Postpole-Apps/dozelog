@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,23 +53,9 @@ fun SettingsScreen(
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val dynamicColor by viewModel.dynamicColor.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val resolver = context.contentResolver
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showTheme by rememberSaveable { mutableStateOf(false) }
-    var pendingImport by rememberSaveable { mutableStateOf<String?>(null) }
-
-    // Storage Access Framework: the system picker grants access to the one chosen file, so no
-    // storage permission is needed.
-    val exportJson = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri -> uri?.let { viewModel.exportJson(resolver, it) } }
-    val exportCsv = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv"),
-    ) { uri -> uri?.let { viewModel.exportCsv(resolver, it) } }
-    val pickImport = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri -> pendingImport = uri?.toString() }
 
     val messages = rememberEventMessages()
     LaunchedEffect(viewModel) {
@@ -100,23 +84,6 @@ fun SettingsScreen(
                         enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                     )
                 },
-            )
-            HorizontalDivider()
-
-            SectionHeader(R.string.settings_section_data)
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.backup_export_json)) },
-                supportingContent = { Text(stringResource(R.string.backup_export_json_hint)) },
-                modifier = Modifier.clickable { exportJson.launch(backupFileName("json")) },
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.backup_import_json)) },
-                supportingContent = { Text(stringResource(R.string.backup_import_json_hint)) },
-                modifier = Modifier.clickable { pickImport.launch(arrayOf("application/json", "text/plain", "*/*")) },
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.backup_export_csv)) },
-                modifier = Modifier.clickable { exportCsv.launch(backupFileName("csv")) },
             )
             HorizontalDivider()
 
@@ -186,25 +153,6 @@ fun SettingsScreen(
             }
         }
     }
-
-    pendingImport?.let { uriString ->
-        AlertDialog(
-            onDismissRequest = { pendingImport = null },
-            title = { Text(stringResource(R.string.backup_import_confirm_title)) },
-            text = { Text(stringResource(R.string.backup_import_confirm_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.importJson(resolver, Uri.parse(uriString))
-                        pendingImport = null
-                    },
-                ) { Text(stringResource(R.string.backup_import_confirm_action)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingImport = null }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
-    }
 }
 
 @Composable
@@ -236,11 +184,6 @@ private fun ThemeMode.label(): Int = when (this) {
     ThemeMode.DARK -> R.string.theme_dark
 }
 
-private fun backupFileName(extension: String): String {
-    val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-    return "backup-$date.$extension"
-}
-
 private fun Context.openLink(intent: Intent) {
     try {
         startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -252,20 +195,10 @@ private fun Context.openLink(intent: Intent) {
 /** Resolves [SettingsEvent]s to localized text. */
 @Composable
 private fun rememberEventMessages(): (SettingsEvent) -> String {
-    val exported = stringResource(R.string.backup_exported_generic)
-    val exportFailed = stringResource(R.string.backup_export_failed)
-    val imported = stringResource(R.string.backup_imported_generic)
-    val importInvalid = stringResource(R.string.backup_import_invalid)
-    val importFailed = stringResource(R.string.backup_import_failed)
     val restoreChecked = stringResource(R.string.restore_checked)
     val restoreFailed = stringResource(R.string.restore_failed)
     return { event ->
         when (event) {
-            is SettingsEvent.Exported -> exported
-            SettingsEvent.ExportFailed -> exportFailed
-            is SettingsEvent.Imported -> imported
-            SettingsEvent.ImportInvalid -> importInvalid
-            SettingsEvent.ImportFailed -> importFailed
             SettingsEvent.RestoreChecked -> restoreChecked
             SettingsEvent.RestoreFailed -> restoreFailed
         }
