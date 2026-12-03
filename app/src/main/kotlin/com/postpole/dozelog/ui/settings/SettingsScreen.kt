@@ -8,27 +8,25 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,25 +44,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.BuildConfig
 import com.postpole.dozelog.R
 import com.postpole.dozelog.data.ThemeMode
-import java.util.Currency
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
+    contentPadding: PaddingValues,
     onOpenPro: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val isPro by viewModel.isPro.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val dynamicColor by viewModel.dynamicColor.collectAsStateWithLifecycle()
-    val currency by viewModel.defaultCurrency.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resolver = context.contentResolver
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showTheme by rememberSaveable { mutableStateOf(false) }
-    var showCurrency by rememberSaveable { mutableStateOf(false) }
     var pendingImport by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Storage Access Framework: the system picker grants access to the one chosen file, so no
@@ -84,16 +78,8 @@ fun SettingsScreen(
         viewModel.events.collect { snackbarHostState.showSnackbar(messages(it)) }
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.nav_settings)) },
-                navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } },
-            )
-        },
-    ) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState())) {
             SectionHeader(R.string.settings_section_appearance)
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_theme)) },
@@ -114,11 +100,6 @@ fun SettingsScreen(
                         enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                     )
                 },
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_currency)) },
-                supportingContent = { Text(currency?.let(::currencyLabel) ?: "") },
-                modifier = Modifier.clickable { showCurrency = true },
             )
             HorizontalDivider()
 
@@ -183,6 +164,7 @@ fun SettingsScreen(
                 },
             )
         }
+        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(contentPadding))
     }
 
     if (showTheme) {
@@ -203,33 +185,6 @@ fun SettingsScreen(
                 }
             }
         }
-    }
-
-    if (showCurrency) {
-        val codes = remember { Currency.getAvailableCurrencies().map { it.currencyCode }.sorted() }
-        AlertDialog(
-            onDismissRequest = { showCurrency = false },
-            title = { Text(stringResource(R.string.settings_currency)) },
-            text = {
-                LazyColumn {
-                    items(codes, key = { it }) { code ->
-                        Row(
-                            Modifier.fillMaxWidthClickable {
-                                viewModel.setDefaultCurrency(code)
-                                showCurrency = false
-                            },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = code == currency, onClick = null)
-                            Text(currencyLabel(code), Modifier.padding(start = 12.dp))
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showCurrency = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
     }
 
     pendingImport?.let { uriString ->
@@ -280,9 +235,6 @@ private fun ThemeMode.label(): Int = when (this) {
     ThemeMode.LIGHT -> R.string.theme_light
     ThemeMode.DARK -> R.string.theme_dark
 }
-
-private fun currencyLabel(code: String): String =
-    runCatching { "$code — ${Currency.getInstance(code).displayName}" }.getOrDefault(code)
 
 private fun backupFileName(extension: String): String {
     val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())

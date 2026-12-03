@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Dozelog"
+rootProject.name = "dozelog"
 include(":app")

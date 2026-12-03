@@ -3,30 +3,16 @@ package com.postpole.dozelog.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
-
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF3F51B5),
-    secondary = Color(0xFF5C6BC0),
-    tertiary = Color(0xFF00897B),
-)
-
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFFAAB6FF),
-    secondary = Color(0xFFB0BAFF),
-    tertiary = Color(0xFF6FD8C8),
-)
 
 @Composable
 fun DozelogTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {
@@ -34,8 +20,16 @@ fun DozelogTheme(
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> DarkColors
-        else -> LightColors
+        darkTheme -> DozelogDarkColors
+        else -> DozelogLightColors
     }
-    MaterialTheme(colorScheme = colorScheme, content = content)
+    val extended = if (darkTheme) DozelogDarkExtendedColors else DozelogLightExtendedColors
+    CompositionLocalProvider(LocalDozelogColors provides extended) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = DozelogTypography,
+            shapes = DozelogShapes,
+            content = content,
+        )
+    }
 }
