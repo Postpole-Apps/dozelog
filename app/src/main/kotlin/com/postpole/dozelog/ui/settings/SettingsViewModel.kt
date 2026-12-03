@@ -48,9 +48,7 @@ class SettingsViewModel @Inject constructor(
     val themeMode: StateFlow<ThemeMode> = settings.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
     val dynamicColor: StateFlow<Boolean> = settings.dynamicColor
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-    val defaultCurrency: StateFlow<String?> = settings.defaultCurrency
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private val _events = Channel<SettingsEvent>(Channel.BUFFERED)
     val events: Flow<SettingsEvent> = _events.receiveAsFlow()
@@ -61,10 +59,6 @@ class SettingsViewModel @Inject constructor(
 
     fun setDynamicColor(enabled: Boolean) {
         viewModelScope.launch { settings.setDynamicColor(enabled) }
-    }
-
-    fun setDefaultCurrency(code: String) {
-        viewModelScope.launch { settings.setDefaultCurrency(code) }
     }
 
     fun restore() {
