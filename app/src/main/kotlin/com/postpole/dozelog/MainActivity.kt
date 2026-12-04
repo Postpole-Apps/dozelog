@@ -15,8 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.postpole.dozelog.analytics.Analytics
 import com.postpole.dozelog.data.ThemeMode
+import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.ui.AppNavHost
 import com.postpole.dozelog.ui.MainViewModel
 import com.postpole.dozelog.ui.theme.DozelogTheme
@@ -28,14 +28,14 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
-    @Inject lateinit var analytics: Analytics
+    @Inject lateinit var telemetry: Telemetry
 
     private lateinit var update: InAppUpdate
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        update = InAppUpdate(this, onError = analytics::recordNonFatal)
+        update = InAppUpdate(this, onError = telemetry::recordNonFatal)
         if (savedInstanceState == null) update.check()
         setContent {
             val theme by viewModel.theme.collectAsStateWithLifecycle()

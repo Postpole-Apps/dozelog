@@ -2,10 +2,10 @@ package com.postpole.dozelog.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.postpole.dozelog.analytics.Analytics
-import com.postpole.dozelog.analytics.AnalyticsEvents
 import com.postpole.dozelog.data.SettingsRepository
 import com.postpole.dozelog.data.ThemeMode
+import com.postpole.dozelog.telemetry.ScreenName
+import com.postpole.dozelog.telemetry.Telemetry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,14 +19,27 @@ data class ThemeState(val mode: ThemeMode = ThemeMode.SYSTEM, val dynamicColor: 
 @HiltViewModel
 class MainViewModel @Inject constructor(
     settings: SettingsRepository,
-    private val analytics: Analytics,
+    private val telemetry: Telemetry,
 ) : ViewModel() {
 
     val theme: StateFlow<ThemeState> = combine(settings.themeMode, settings.dynamicColor, ::ThemeState)
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeState())
 
+    /** [route] is the nav route pattern (e.g. `entry/{id}`), never a concrete argument. Unknown routes log nothing. */
     fun onScreen(route: String) {
-        analytics.logScreenView(route)
-        if (route == Routes.PRO) analytics.logEvent(AnalyticsEvents.PRO_SCREEN_VIEW)
+        screenFor(route)?.let(telemetry::screen)
+    }
+
+    companion object {
+        private val SCREENS = mapOf(
+            Routes.TODAY to ScreenName.TODAY,
+            Routes.HISTORY to ScreenName.HISTORY,
+            Routes.TRENDS to ScreenName.TRENDS,
+            Routes.GROWTH to ScreenName.GROWTH,
+            Routes.SETTINGS to ScreenName.SETTINGS,
+            Routes.PRO to ScreenName.PAYWALL,
+        )
+
+        fun screenFor(route: String): ScreenName? = SCREENS[route]
     }
 }
