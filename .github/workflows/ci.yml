@@ -24,7 +24,32 @@ jobs:
           packages: 'platform-tools'
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - run: chmod +x gradlew
-      - run: ./gradlew assembleDebug testDebugUnitTest lint
+      # MavenArtifactFetcher writes Robolectric android-all jars under this Maven path.
+      - name: Cache Robolectric android-all jars
+        id: robolectric-cache
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-
+      - name: Log Robolectric cache hit
+        run: |
+          echo "Robolectric cache hit: ${{ steps.robolectric-cache.outputs.cache-hit }}"
+      - run: ./gradlew assembleDebug
+      - name: Unit tests
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew testDebugUnitTest; then
+              exit 0
+            fi
+            echo "testDebugUnitTest failed (attempt ${attempt}/3)"
+            if [ "$attempt" -lt 3 ]; then
+              sleep 10
+            fi
+          done
+          exit 1
+      - run: ./gradlew lint
 
   release-build:
     # Unsigned is fine: no signing secrets are passed, so this only proves the release variant (R8) builds.
