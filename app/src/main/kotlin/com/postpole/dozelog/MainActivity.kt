@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.postpole.dozelog.ads.ConsentManager
 import com.postpole.dozelog.data.ThemeMode
 import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.ui.AppNavHost
@@ -29,6 +30,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
     @Inject lateinit var telemetry: Telemetry
+    @Inject lateinit var consent: ConsentManager
 
     private lateinit var update: InAppUpdate
 
@@ -63,6 +65,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // UMP consent runs on the first resume of each process; the SDK starts only after canRequestAds().
+        consent.onActivityResumed(this)
     }
 
     override fun onDestroy() {

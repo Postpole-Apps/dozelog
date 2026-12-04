@@ -1,7 +1,9 @@
 package com.postpole.dozelog.ui.settings
 
+import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.postpole.dozelog.ads.ConsentManager
 import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.data.SettingsRepository
 import com.postpole.dozelog.data.ThemeMode
@@ -25,8 +27,14 @@ sealed interface SettingsEvent {
 class SettingsViewModel @Inject constructor(
     private val billing: BillingRepository,
     private val settings: SettingsRepository,
+    private val consent: ConsentManager,
 ) : ViewModel() {
     val isPro: StateFlow<Boolean> = billing.isPro
+
+    /** True only when UMP says a privacy options entry point is required. */
+    val privacyOptionsRequired: StateFlow<Boolean> = consent.privacyOptionsRequired
+
+    fun showPrivacyOptions(activity: Activity) = consent.showPrivacyOptions(activity)
 
     val themeMode: StateFlow<ThemeMode> = settings.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)

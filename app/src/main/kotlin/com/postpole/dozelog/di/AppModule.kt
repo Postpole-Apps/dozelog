@@ -10,10 +10,20 @@ import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.telemetry.createTelemetry
 import com.postpole.dozelog.review.ReviewPolicy
 import com.postpole.dozelog.review.ReviewPrompter
+import com.postpole.dozelog.ads.AdsConfigSource
+import com.postpole.dozelog.ads.AdsPolicy
+import com.postpole.dozelog.ads.AdsSdk
+import com.postpole.dozelog.ads.ConsentClient
+import com.postpole.dozelog.ads.GoogleAdsSdk
+import com.postpole.dozelog.ads.RemoteAdsConfigSource
+import com.postpole.dozelog.ads.RunningTimerSource
+import com.postpole.dozelog.ads.SessionTracker
+import com.postpole.dozelog.ads.UmpConsentClient
 import com.postpole.dozelog.billing.BillingGateway
 import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.billing.PlayBillingGateway
 import com.postpole.dozelog.data.AppDatabase
+import com.postpole.dozelog.data.EntryRepository
 import com.postpole.dozelog.data.db.BabyDao
 import com.postpole.dozelog.data.db.BreastSegmentDao
 import com.postpole.dozelog.data.db.GrowthDao
@@ -87,6 +97,32 @@ object AppModule {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         telemetry = telemetry,
     )
+
+    @Provides
+    @Singleton
+    fun provideAdsSdk(@ApplicationContext context: Context): AdsSdk = GoogleAdsSdk(context)
+
+    @Provides
+    @Singleton
+    fun provideConsentClient(@ApplicationContext context: Context): ConsentClient = UmpConsentClient(context)
+
+    @Provides
+    @Singleton
+    fun provideAdsConfigSource(@ApplicationContext context: Context): AdsConfigSource = RemoteAdsConfigSource(context)
+
+    @Provides
+    fun provideRunningTimerSource(entries: EntryRepository): RunningTimerSource =
+        RunningTimerSource(entries::observeAnyRunning)
+
+    /** Uses the zone the device has at evaluation time, so travel and zone changes are picked up. */
+    @Provides
+    @Singleton
+    fun provideAdsPolicy(clock: Clock): AdsPolicy = AdsPolicy(clock)
+
+    @Provides
+    @Singleton
+    fun provideSessionTracker(dataStore: DataStore<Preferences>, clock: Clock): SessionTracker =
+        SessionTracker(dataStore, clock)
 
     @Provides
     @Singleton

@@ -26,6 +26,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -34,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import com.postpole.dozelog.R
 import com.postpole.dozelog.ui.theme.DozelogShape
 import com.postpole.dozelog.ui.theme.Sizes
+
+/** How the banner slot tells [DozelogScaffold] whether it currently takes space (LOADING or LOADED). */
+val LocalAdSlotReservation = compositionLocalOf<(Boolean) -> Unit> { {} }
 
 /**
  * App chrome: a top app bar, content, a floating toolbar at the bottom-left and an optional FAB
@@ -44,7 +53,8 @@ import com.postpole.dozelog.ui.theme.Sizes
  * @param onBack shows a back arrow when non-null.
  * @param onOpenSettings shows the Settings action when non-null.
  * @param fab optional 56 dp FAB content.
- * @param bottomBar reserved banner slot; when non-null the toolbar and FAB sit higher.
+ * @param bottomBar banner slot (`AdBannerSlot`); the toolbar and FAB sit at 91 dp while it is LOADING or
+ *   LOADED, and at 40 dp when it is null, hidden or collapsed.
  * @param content receives the padding that keeps the last row clear of the toolbar.
  */
 @Composable
@@ -59,7 +69,9 @@ fun DozelogScaffold(
     bottomBar: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val lifted = if (bottomBar != null) Sizes.liftedBottomWithAd else Sizes.liftedBottomNoAd
+    // The slot reports whether it is LOADING or LOADED; hidden or collapsed it takes no space.
+    var adReserved by remember { mutableStateOf(false) }
+    val lifted = if (bottomBar != null && adReserved) Sizes.liftedBottomWithAd else Sizes.liftedBottomNoAd
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomPadding = if (selected != null || fab != null) {
         lifted + Sizes.floatingToolbarHeight + Sizes.fabGap + navInset
@@ -79,7 +91,7 @@ fun DozelogScaffold(
 
         if (bottomBar != null) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
-                bottomBar()
+                CompositionLocalProvider(LocalAdSlotReservation provides { adReserved = it }) { bottomBar() }
             }
         }
 
