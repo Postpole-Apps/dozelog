@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -13,7 +15,9 @@ import androidx.navigation.compose.rememberNavController
 import com.postpole.dozelog.R
 import com.postpole.dozelog.ui.growth.GrowthScreen
 import com.postpole.dozelog.ui.history.HistoryScreen
+import com.postpole.dozelog.telemetry.TriggerParam
 import com.postpole.dozelog.ui.pro.ProScreen
+import com.postpole.dozelog.ui.pro.ProViewModel
 import com.postpole.dozelog.ui.settings.SettingsScreen
 import com.postpole.dozelog.ui.shell.DozelogScaffold
 import com.postpole.dozelog.ui.shell.TopLevelDestination
@@ -27,6 +31,12 @@ object Routes {
     const val GROWTH = "growth"
     const val SETTINGS = "settings"
     const val PRO = "pro"
+
+    /** The destination pattern: `trigger` is optional and defaults to `settings`. */
+    const val PRO_PATTERN = "pro?trigger={trigger}"
+
+    /** The Pro screen route for [trigger]; an automatic prompt passes its `auto_<trigger>` value. */
+    fun pro(trigger: TriggerParam): String = "$PRO?trigger=${trigger.wire}"
 }
 
 @Composable
@@ -72,10 +82,18 @@ fun AppNavHost(onScreen: (String) -> Unit = {}) {
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     contentPadding = padding,
-                    onOpenPro = { navController.navigate(Routes.PRO) },
+                    onOpenPro = { navController.navigate(Routes.pro(TriggerParam.SETTINGS)) },
                 )
             }
-            composable(Routes.PRO) {
+            composable(
+                Routes.PRO_PATTERN,
+                arguments = listOf(
+                    navArgument(ProViewModel.ARG_TRIGGER) {
+                        type = NavType.StringType
+                        defaultValue = TriggerParam.SETTINGS.wire
+                    },
+                ),
+            ) {
                 ProScreen(onBack = { navController.popBackStack() })
             }
         }

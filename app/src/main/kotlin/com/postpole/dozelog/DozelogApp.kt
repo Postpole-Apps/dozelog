@@ -11,6 +11,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.postpole.dozelog.ads.AdsConfigSource
 import com.postpole.dozelog.ads.AdsController
 import com.postpole.dozelog.ads.InterstitialController
+import com.postpole.dozelog.ads.ProPromptCoordinator
 import com.postpole.dozelog.ads.SessionTracker
 import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.data.PurgeJob
@@ -37,6 +38,9 @@ class DozelogApp : Application() {
     @Inject lateinit var adsConfig: AdsConfigSource
     @Inject lateinit var adsController: AdsController
     @Inject lateinit var interstitials: InterstitialController
+
+    /** Injected at start so it clears pending prompts the moment an entitlement is bought. */
+    @Inject lateinit var proPrompts: ProPromptCoordinator
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

@@ -95,9 +95,12 @@ interface AdsConfigSource {
 }
 
 /** Firebase Remote Config backed source. Stays on defaults when Firebase isn't configured (no google-services.json). */
-class RemoteAdsConfigSource(private val context: Context) : AdsConfigSource {
+class RemoteAdsConfigSource(private val context: Context) : AdsConfigSource, ProPromptConfigSource {
     private val _config = MutableStateFlow(AdsConfig.DEFAULTS)
     override val config: StateFlow<AdsConfig> = _config.asStateFlow()
+
+    private val _proPromptConfig = MutableStateFlow(ProPromptConfig.DEFAULTS)
+    override val proPromptConfig: StateFlow<ProPromptConfig> = _proPromptConfig.asStateFlow()
 
     private var started = false
 
@@ -117,13 +120,13 @@ class RemoteAdsConfigSource(private val context: Context) : AdsConfigSource {
     }
 
     private fun publish(rc: FirebaseRemoteConfig) {
-        _config.value = AdsConfig.from(
-            object : RemoteValues {
-                override fun bool(key: String) = rc.getBoolean(key)
-                override fun long(key: String) = rc.getLong(key)
-                override fun string(key: String) = rc.getString(key)
-            },
-        )
+        val values = object : RemoteValues {
+            override fun bool(key: String) = rc.getBoolean(key)
+            override fun long(key: String) = rc.getLong(key)
+            override fun string(key: String) = rc.getString(key)
+        }
+        _config.value = AdsConfig.from(values)
+        _proPromptConfig.value = ProPromptConfig.from(values)
     }
 
     private companion object {

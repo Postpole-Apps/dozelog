@@ -15,7 +15,13 @@ import com.postpole.dozelog.ads.AdsPolicy
 import com.postpole.dozelog.ads.AdsSdk
 import com.postpole.dozelog.ads.ConsentClient
 import com.postpole.dozelog.ads.GoogleAdsSdk
+import com.postpole.dozelog.ads.ProPromptConfigSource
+import com.postpole.dozelog.ads.ProPromptCoordinator
+import com.postpole.dozelog.ads.ProPromptFacts
+import com.postpole.dozelog.ads.ProPromptPolicy
+import com.postpole.dozelog.ads.ProPromptStore
 import com.postpole.dozelog.ads.RemoteAdsConfigSource
+import kotlinx.coroutines.flow.first
 import com.postpole.dozelog.ads.RunningTimerSource
 import com.postpole.dozelog.ads.SessionTracker
 import com.postpole.dozelog.ads.UmpConsentClient
@@ -108,7 +114,53 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideAdsConfigSource(@ApplicationContext context: Context): AdsConfigSource = RemoteAdsConfigSource(context)
+    fun provideRemoteConfigSource(@ApplicationContext context: Context): RemoteAdsConfigSource =
+        RemoteAdsConfigSource(context)
+
+    @Provides
+    fun provideAdsConfigSource(source: RemoteAdsConfigSource): AdsConfigSource = source
+
+    @Provides
+    fun provideProPromptConfigSource(source: RemoteAdsConfigSource): ProPromptConfigSource = source
+
+    /** Quiet hours follow the zone the device has at evaluation time. */
+    @Provides
+    @Singleton
+    fun provideProPromptPolicy(clock: Clock): ProPromptPolicy = ProPromptPolicy(clock)
+
+    @Provides
+    @Singleton
+    fun provideProPromptFacts(entries: EntryRepository): ProPromptFacts = object : ProPromptFacts {
+        override val entryCount = entries.countAllActive()
+
+        override suspend fun distinctEntryDays(): Int =
+            entries.observeDistinctEntryDayCount { ZoneId.systemDefault() }.first()
+    }
+
+    @Provides
+    @Singleton
+    fun provideProPromptCoordinator(
+        store: ProPromptStore,
+        policy: ProPromptPolicy,
+        configSource: ProPromptConfigSource,
+        billing: BillingRepository,
+        session: SessionTracker,
+        timers: RunningTimerSource,
+        facts: ProPromptFacts,
+        telemetry: Telemetry,
+        clock: Clock,
+    ): ProPromptCoordinator = ProPromptCoordinator(
+        store = store,
+        policy = policy,
+        configs = configSource.proPromptConfig,
+        entitlements = billing.entitlements,
+        session = session,
+        timers = timers,
+        facts = facts,
+        telemetry = telemetry,
+        clock = clock,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    )
 
     @Provides
     fun provideRunningTimerSource(entries: EntryRepository): RunningTimerSource =

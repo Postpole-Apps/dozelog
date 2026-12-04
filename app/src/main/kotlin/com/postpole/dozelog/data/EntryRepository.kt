@@ -117,6 +117,17 @@ class EntryRepository @Inject constructor(
 
     fun countAllActive(): Flow<Int> = entries.countAllActive()
 
+    /** Number of distinct local days (in [zone]) with at least one entry of any baby. */
+    fun observeDistinctEntryDayCount(zone: () -> ZoneId): Flow<Int> =
+        entries.observeAllStartTimes().map { starts ->
+            val z = zone()
+            starts.mapTo(HashSet()) { Instant.ofEpochMilli(it).atZone(z).toLocalDate() }.size
+        }
+
+    /** Start times of feeds of every baby since [from], oldest first. */
+    fun observeFeedStarts(from: Instant): Flow<List<Instant>> =
+        entries.observeFeedStartTimes(from.toEpochMilli()).map { list -> list.map(Instant::ofEpochMilli) }
+
     /** Distinct local days (in [zone]) that have at least one entry, oldest first. */
     fun distinctDaysWithEntries(babyId: String, zone: ZoneId): Flow<List<LocalDate>> =
         entries.observeStartTimes(babyId).map { starts ->
