@@ -6,14 +6,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.postpole.dozelog.R
 import com.postpole.dozelog.ui.growth.GrowthScreen
 import com.postpole.dozelog.ui.history.HistoryScreen
+import com.postpole.dozelog.ads.PromptScreen
+import com.postpole.dozelog.telemetry.TriggerParam
+import com.postpole.dozelog.ui.pro.ProPromptSheetHost
 import com.postpole.dozelog.ui.pro.ProScreen
+import com.postpole.dozelog.ui.pro.ProViewModel
 import com.postpole.dozelog.ui.settings.SettingsScreen
 import com.postpole.dozelog.ui.shell.DozelogScaffold
 import com.postpole.dozelog.ui.shell.TopLevelDestination
@@ -27,10 +33,15 @@ object Routes {
     const val GROWTH = "growth"
     const val SETTINGS = "settings"
     const val PRO = "pro"
+
+    /** The Pro route pattern; `trigger` is `settings` or an `auto_*` value. */
+    const val PRO_PATTERN = "pro?trigger={trigger}"
+
+    fun pro(trigger: String) = "$PRO?trigger=$trigger"
 }
 
 @Composable
-fun AppNavHost(onScreen: (String) -> Unit = {}) {
+fun AppNavHost(onScreen: (String) -> Unit = {}, showProPrompts: Boolean = true) {
     val navController = rememberNavController()
     DisposableEffect(navController) {
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
@@ -65,17 +76,34 @@ fun AppNavHost(onScreen: (String) -> Unit = {}) {
         onOpenSettings = if (topLevel != null) ({ navController.navigate(Routes.SETTINGS) }) else null,
     ) { padding ->
         NavHost(navController = navController, startDestination = Routes.TODAY) {
-            composable(Routes.TODAY) { TodayScreen(padding) }
+            composable(Routes.TODAY) {
+                TodayScreen(padding)
+                // The Pro sheet appears here only at a rest point; the Today issue supplies the signals.
+                if (showProPrompts) {
+                    ProPromptSheetHost(
+                        screen = PromptScreen.TODAY,
+                        onOpenPro = { navController.navigate(Routes.pro(it.wire)) },
+                    )
+                }
+            }
             composable(Routes.HISTORY) { HistoryScreen(padding) }
             composable(Routes.TRENDS) { TrendsScreen(padding) }
             composable(Routes.GROWTH) { GrowthScreen(padding) }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     contentPadding = padding,
-                    onOpenPro = { navController.navigate(Routes.PRO) },
+                    onOpenPro = { navController.navigate(Routes.pro(TriggerParam.SETTINGS.wire)) },
                 )
             }
-            composable(Routes.PRO) {
+            composable(
+                Routes.PRO_PATTERN,
+                arguments = listOf(
+                    navArgument(ProViewModel.TRIGGER_ARG) {
+                        type = NavType.StringType
+                        defaultValue = TriggerParam.SETTINGS.wire
+                    },
+                ),
+            ) {
                 ProScreen(onBack = { navController.popBackStack() })
             }
         }
