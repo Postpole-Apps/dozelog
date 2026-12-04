@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.postpole.dozelog.ads.AdsConfigSource
+import com.postpole.dozelog.ads.SessionTracker
 import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.data.PurgeJob
 import com.postpole.dozelog.telemetry.AllowedEvent
@@ -29,15 +31,23 @@ class DozelogApp : Application() {
     @Inject lateinit var dataStore: DataStore<Preferences>
     @Inject lateinit var purgeJob: PurgeJob
     @Inject lateinit var clock: Clock
+    @Inject lateinit var session: SessionTracker
+    @Inject lateinit var adsConfig: AdsConfigSource
 
     override fun onCreate() {
         super.onCreate()
         billing.start()
+        adsConfig.start()
         logLaunch()
         purgeTombstones()
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
-                override fun onStart(owner: LifecycleOwner) = billing.onForeground()
+                override fun onStart(owner: LifecycleOwner) {
+                    session.onForeground()
+                    billing.onForeground()
+                }
+
+                override fun onStop(owner: LifecycleOwner) = session.onBackground()
             },
         )
     }

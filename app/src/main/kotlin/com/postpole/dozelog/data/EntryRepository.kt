@@ -114,6 +114,9 @@ class EntryRepository @Inject constructor(
 
     fun countAllActive(): Flow<Int> = entries.countAllActive()
 
+    /** True while a timer is running (or paused) for any baby. */
+    fun observeAnyRunning(): Flow<Boolean> = entries.observeAnyRunning()
+
     /** Distinct local days (in [zone]) that have at least one entry, oldest first. */
     fun distinctDaysWithEntries(babyId: String, zone: ZoneId): Flow<List<LocalDate>> =
         entries.observeStartTimes(babyId).map { starts ->

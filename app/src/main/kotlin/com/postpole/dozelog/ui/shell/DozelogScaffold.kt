@@ -44,7 +44,8 @@ import com.postpole.dozelog.ui.theme.Sizes
  * @param onBack shows a back arrow when non-null.
  * @param onOpenSettings shows the Settings action when non-null.
  * @param fab optional 56 dp FAB content.
- * @param bottomBar reserved banner slot; when non-null the toolbar and FAB sit higher.
+ * @param bottomBar reserved banner slot; when non-null the toolbar and FAB sit higher (91 dp instead
+ *   of 40 dp). Pass it only while the slot is LOADING or LOADED (`AdBannerSlotHandle.reservesSpace`).
  * @param content receives the padding that keeps the last row clear of the toolbar.
  */
 @Composable

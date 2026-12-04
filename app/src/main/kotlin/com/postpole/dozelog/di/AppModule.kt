@@ -10,6 +10,20 @@ import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.telemetry.createTelemetry
 import com.postpole.dozelog.review.ReviewPolicy
 import com.postpole.dozelog.review.ReviewPrompter
+import com.postpole.dozelog.ads.AdsConfigSource
+import com.postpole.dozelog.ads.AdsController
+import com.postpole.dozelog.ads.AdsPolicy
+import com.postpole.dozelog.ads.AdsSdk
+import com.postpole.dozelog.ads.ConsentClient
+import com.postpole.dozelog.ads.ConsentManager
+import com.postpole.dozelog.ads.GoogleAdsSdk
+import com.postpole.dozelog.ads.InterstitialController
+import com.postpole.dozelog.ads.InterstitialHistory
+import com.postpole.dozelog.ads.SessionTracker
+import com.postpole.dozelog.ads.TimerActivitySource
+import com.postpole.dozelog.ads.UmpConsentClient
+import com.postpole.dozelog.ads.createRemoteValues
+import com.postpole.dozelog.data.EntryRepository
 import com.postpole.dozelog.billing.BillingGateway
 import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.billing.PlayBillingGateway
@@ -87,6 +101,71 @@ object AppModule {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         telemetry = telemetry,
     )
+
+    @Provides
+    @Singleton
+    fun provideAdsSdk(@ApplicationContext context: Context): AdsSdk = GoogleAdsSdk(context)
+
+    @Provides
+    @Singleton
+    fun provideConsentClient(@ApplicationContext context: Context): ConsentClient = UmpConsentClient(context)
+
+    @Provides
+    @Singleton
+    fun provideAdsConfigSource(@ApplicationContext context: Context): AdsConfigSource =
+        AdsConfigSource(createRemoteValues(context), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    @Provides
+    @Singleton
+    fun provideConsentManager(
+        client: ConsentClient,
+        sdk: AdsSdk,
+        config: AdsConfigSource,
+        telemetry: Telemetry,
+    ): ConsentManager = ConsentManager(client, sdk, config, telemetry)
+
+    @Provides
+    @Singleton
+    fun provideSessionTracker(dataStore: DataStore<Preferences>, clock: Clock): SessionTracker =
+        SessionTracker(dataStore, clock, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    @Provides
+    @Singleton
+    fun provideInterstitialHistory(dataStore: DataStore<Preferences>): InterstitialHistory =
+        InterstitialHistory(dataStore)
+
+    @Provides
+    fun provideTimerActivitySource(entries: EntryRepository): TimerActivitySource =
+        TimerActivitySource { entries.observeAnyRunning() }
+
+    @Provides
+    @Singleton
+    fun provideAdsPolicy(clock: Clock): AdsPolicy = AdsPolicy(clock)
+
+    @Provides
+    @Singleton
+    fun provideAdsController(
+        billing: BillingRepository,
+        consent: ConsentManager,
+        config: AdsConfigSource,
+        session: SessionTracker,
+        timers: TimerActivitySource,
+        history: InterstitialHistory,
+        policy: AdsPolicy,
+        clock: Clock,
+    ): AdsController = AdsController(
+        billing, consent, config, session, timers, history, policy, clock,
+        CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    )
+
+    @Provides
+    @Singleton
+    fun provideInterstitialController(
+        @ApplicationContext context: Context,
+        ads: AdsController,
+        clock: Clock,
+    ): InterstitialController =
+        InterstitialController(context, ads, clock, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
 
     @Provides
     @Singleton

@@ -60,6 +60,10 @@ interface LogEntryDao {
     @Query("SELECT COUNT(*) FROM log_entry WHERE deleted = 0")
     fun countAllActive(): Flow<Int>
 
+    /** True while any baby has a timer running (paused counts: it has no `endAt` yet). */
+    @Query("SELECT EXISTS(SELECT 1 FROM log_entry WHERE endAt IS NULL AND deleted = 0)")
+    fun observeAnyRunning(): Flow<Boolean>
+
     @Query("SELECT startAt FROM log_entry WHERE babyId = :babyId AND deleted = 0 ORDER BY startAt")
     fun observeStartTimes(babyId: String): Flow<List<Long>>
 

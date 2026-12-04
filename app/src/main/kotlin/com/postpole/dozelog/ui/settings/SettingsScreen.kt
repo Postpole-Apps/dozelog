@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.BuildConfig
 import com.postpole.dozelog.R
 import com.postpole.dozelog.data.ThemeMode
+import com.postpole.dozelog.ui.theme.Sizes
 
 @Composable
 fun SettingsScreen(
@@ -52,7 +55,9 @@ fun SettingsScreen(
     val isPro by viewModel.isPro.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val dynamicColor by viewModel.dynamicColor.collectAsStateWithLifecycle()
+    val privacyOptionsRequired by viewModel.privacyOptionsRequired.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showTheme by rememberSaveable { mutableStateOf(false) }
@@ -103,6 +108,15 @@ fun SettingsScreen(
             HorizontalDivider()
 
             SectionHeader(R.string.settings_section_about)
+            if (privacyOptionsRequired) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_privacy_options)) },
+                    supportingContent = { Text(stringResource(R.string.settings_privacy_options_hint)) },
+                    modifier = Modifier
+                        .heightIn(min = Sizes.listRowMin)
+                        .clickable { activity?.let(viewModel::showPrivacyOptions) },
+                )
+            }
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_version)) },
                 supportingContent = { Text(BuildConfig.VERSION_NAME) },

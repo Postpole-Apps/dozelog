@@ -9,7 +9,6 @@ import androidx.datastore.preferences.core.edit
 import com.postpole.dozelog.telemetry.AllowedEvent
 import com.postpole.dozelog.telemetry.AllowedParam
 import com.postpole.dozelog.telemetry.NoOpTelemetry
-import com.postpole.dozelog.telemetry.ProductParam
 import com.postpole.dozelog.telemetry.Telemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -18,18 +17,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Owns the Pro entitlement. [isPro] is cached in DataStore for instant startup but is
- * reconciled with Play on every connect, so refunds/revocations remove access.
+ * Owns the Pro and Remove ads entitlements. [entitlements] is cached in DataStore for instant
+ * startup but is reconciled with Play on every connect and foreground, so a refund of one product
+ * removes only that product.
  */
 class BillingRepository(
     private val gateway: BillingGateway,
@@ -44,27 +44,37 @@ class BillingRepository(
 ) {
     private enum class Source { PURCHASE_FLOW, REFRESH }
 
-    @Volatile
-    private var loadedProduct: ProductResult.Loaded? = null
+    private val cached: Flow<Entitlements> = dataStore.data
+        .map { Entitlements(ownsPro = it[OWNS_PRO] ?: false, ownsRemoveAds = it[OWNS_REMOVE_ADS] ?: false) }
+        .distinctUntilChanged()
 
-    val isPro: StateFlow<Boolean> = dataStore.data
-        .map { it[IS_PRO] ?: false }
-        .stateIn(scope, SharingStarted.Eagerly, false)
+    val entitlements: StateFlow<Entitlements> = cached.stateIn(scope, SharingStarted.Eagerly, Entitlements.NONE)
 
-    private val _price = MutableStateFlow<String?>(null)
+    /** Kept so the template [ProGate][com.postpole.dozelog.ui.pro.ProGate] keeps working. */
+    val isPro: StateFlow<Boolean> = entitlements.map { it.isPro }.stateIn(scope, SharingStarted.Eagerly, false)
 
-    /** Localized price from ProductDetails, null until loaded. */
-    val price: StateFlow<String?> = _price.asStateFlow()
+    private val prices = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val pendingIds = MutableStateFlow<Set<String>>(emptySet())
+    private val unavailableIds = MutableStateFlow<Set<String>>(emptySet())
 
-    private val _pending = MutableStateFlow(false)
+    private val priceFlows: Map<String, StateFlow<String?>> = ProductIds.ALL.associateWith { id ->
+        prices.map { it[id] }.stateIn(scope, SharingStarted.Eagerly, null)
+    }
+    private val pendingFlows: Map<String, StateFlow<Boolean>> = ProductIds.ALL.associateWith { id ->
+        pendingIds.map { id in it }.stateIn(scope, SharingStarted.Eagerly, false)
+    }
+    private val unavailableFlows: Map<String, StateFlow<Boolean>> = ProductIds.ALL.associateWith { id ->
+        unavailableIds.map { id in it }.stateIn(scope, SharingStarted.Eagerly, false)
+    }
 
-    /** True while a purchase is PENDING (not yet paid); Pro is not granted. */
-    val pending: StateFlow<Boolean> = _pending.asStateFlow()
+    /** Localized price from `ProductDetails.formattedPrice`, null until loaded. */
+    fun price(productId: String): StateFlow<String?> = priceFlows.getValue(productId)
 
-    private val _productUnavailable = MutableStateFlow(false)
+    /** True while a purchase of [productId] is PENDING (not yet paid); it is not granted. */
+    fun pending(productId: String): StateFlow<Boolean> = pendingFlows.getValue(productId)
 
-    /** True when Play answered but the Pro product/offer isn't available (so don't show "loading"). */
-    val productUnavailable: StateFlow<Boolean> = _productUnavailable.asStateFlow()
+    /** True when Play answered but [productId] (or its purchasable offer) isn't available. */
+    fun productUnavailable(productId: String): StateFlow<Boolean> = unavailableFlows.getValue(productId)
 
     private val _messages = Channel<BillingMessage>(Channel.BUFFERED)
 
@@ -74,10 +84,11 @@ class BillingRepository(
     private val refreshLock = Mutex()
     private var started = false
 
-    /** Call once at app start. Connects, loads product, restores purchases. */
+    /** Call once at app start. Connects, loads products, restores purchases. */
     fun start() {
         if (started) return
         started = true
+        scope.launch { cached.map { it.toParam() }.distinctUntilChanged().collect(telemetry::setEntitlement) }
         scope.launch { gateway.updates.collect(::onUpdate) }
         scope.launch { gateway.disconnects.collect { refresh() } }
         scope.launch { refresh() }
@@ -86,17 +97,18 @@ class BillingRepository(
     /** Reconnects if needed, then re-queries product details and owned purchases. */
     suspend fun refresh(): Boolean = refreshLock.withLock {
         if (!connectWithRetry()) return false
-        when (val product = gateway.queryProduct()) {
-            is ProductResult.Loaded -> {
-                loadedProduct = product
-                _price.value = product.formattedPrice
-                _productUnavailable.value = false
+        for (productId in ProductIds.ALL.distinct()) {
+            when (val product = gateway.queryProduct(productId)) {
+                is ProductResult.Loaded -> {
+                    prices.value = prices.value + (productId to product.formattedPrice)
+                    unavailableIds.value = unavailableIds.value - productId
+                }
+                ProductResult.Unavailable -> {
+                    prices.value = prices.value - productId
+                    unavailableIds.value = unavailableIds.value + productId
+                }
+                ProductResult.Failed -> telemetry.recordNonFatal(BillingException("Product details query failed"))
             }
-            ProductResult.Unavailable -> {
-                _price.value = null
-                _productUnavailable.value = true
-            }
-            ProductResult.Failed -> telemetry.recordNonFatal(BillingException("Product details query failed"))
         }
         val owned = gateway.queryPurchases()
         if (owned == null) {
@@ -107,7 +119,7 @@ class BillingRepository(
         true
     }
 
-    /** User-initiated restore. */
+    /** User-initiated restore of both products. */
     suspend fun restore(): Boolean = refresh()
 
     /** Call when the app comes to the foreground to pick up pending completions and refunds. */
@@ -115,10 +127,13 @@ class BillingRepository(
         if (started) scope.launch { refresh() }
     }
 
-    fun launchPurchase(activity: Activity): Boolean {
-        val launched = gateway.launchPurchase(activity)
+    fun launchPurchase(activity: Activity, productId: String): Boolean {
+        val launched = gateway.launchPurchase(activity, productId)
         if (launched) {
-            telemetry.log(AllowedEvent.PURCHASE_STARTED, mapOf(AllowedParam.PRODUCT to ProductParam.PRO))
+            telemetry.log(
+                AllowedEvent.PURCHASE_STARTED,
+                mapOf(AllowedParam.PRODUCT to ProductIds.param(productId)),
+            )
         } else {
             telemetry.recordNonFatal(BillingException("Could not launch purchase flow"))
             _messages.trySend(BillingMessage.LAUNCH_FAILED)
@@ -140,22 +155,38 @@ class BillingRepository(
         }
     }
 
+    /**
+     * Only PURCHASED counts as owned. With [revokeIfAbsent] (a full Play query) the cache becomes
+     * exactly what Play reports, so a refund of one product leaves the other; without it (a purchase
+     * callback) products are only ever added.
+     */
     private suspend fun applyPurchases(purchases: List<OwnedPurchase>, revokeIfAbsent: Boolean, source: Source) {
         val purchased = purchases.filter { it.status == PurchaseStatus.PURCHASED }
-        _pending.value = purchased.isEmpty() && purchases.any { it.status == PurchaseStatus.PENDING }
-        if (purchased.isNotEmpty()) {
-            val wasPro = dataStore.data.first()[IS_PRO] ?: false
-            setPro(true)
-            if (!wasPro) logPurchaseEvent(source)
-            purchased.filter { !it.acknowledged }.forEach { acknowledgeWithRetry(it.token) }
-        } else if (revokeIfAbsent) {
-            setPro(false)
+        val ownedIds = purchased.flatMap { it.productIds }.toSet()
+        pendingIds.value = purchases.filter { it.status == PurchaseStatus.PENDING }
+            .flatMap { it.productIds }.toSet() - ownedIds
+
+        val before = cached.first()
+        val fromPlay = Entitlements.from(ownedIds)
+        val after = if (revokeIfAbsent) {
+            fromPlay
+        } else {
+            Entitlements(before.ownsPro || fromPlay.ownsPro, before.ownsRemoveAds || fromPlay.ownsRemoveAds)
         }
+        if (after != before) {
+            dataStore.edit {
+                it[OWNS_PRO] = after.ownsPro
+                it[OWNS_REMOVE_ADS] = after.ownsRemoveAds
+            }
+        }
+        if (after.ownsPro && !before.ownsPro) logPurchaseEvent(ProductIds.PRO, source)
+        if (after.ownsRemoveAds && !before.ownsRemoveAds) logPurchaseEvent(ProductIds.REMOVE_ADS, source)
+        purchased.filter { !it.acknowledged }.forEach { acknowledgeWithRetry(it.token) }
     }
 
     /** `purchase` for a fresh buy, `purchase_restored` when found on refresh/restore. Neither carries a price. */
-    private fun logPurchaseEvent(source: Source) {
-        val product = mapOf<AllowedParam, Any>(AllowedParam.PRODUCT to ProductParam.PRO)
+    private fun logPurchaseEvent(productId: String, source: Source) {
+        val product = mapOf<AllowedParam, Any>(AllowedParam.PRODUCT to ProductIds.param(productId))
         when (source) {
             Source.PURCHASE_FLOW -> telemetry.log(AllowedEvent.PURCHASE, product)
             Source.REFRESH -> telemetry.log(AllowedEvent.PURCHASE_RESTORED, product)
@@ -188,12 +219,9 @@ class BillingRepository(
         return false
     }
 
-    private suspend fun setPro(value: Boolean) {
-        dataStore.edit { it[IS_PRO] = value }
-    }
-
     private companion object {
-        val IS_PRO = booleanPreferencesKey("is_pro")
+        val OWNS_PRO = booleanPreferencesKey("owns_pro")
+        val OWNS_REMOVE_ADS = booleanPreferencesKey("owns_remove_ads")
         const val MAX_BACKOFF_MS = 15_000L
     }
 }
