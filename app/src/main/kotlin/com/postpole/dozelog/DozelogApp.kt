@@ -8,6 +8,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.postpole.dozelog.ads.AdsConfigSource
+import com.postpole.dozelog.ads.AdsController
+import com.postpole.dozelog.ads.InterstitialController
+import com.postpole.dozelog.ads.SessionTracker
 import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.data.PurgeJob
 import com.postpole.dozelog.telemetry.AllowedEvent
@@ -29,15 +33,30 @@ class DozelogApp : Application() {
     @Inject lateinit var dataStore: DataStore<Preferences>
     @Inject lateinit var purgeJob: PurgeJob
     @Inject lateinit var clock: Clock
+    @Inject lateinit var sessionTracker: SessionTracker
+    @Inject lateinit var adsConfig: AdsConfigSource
+    @Inject lateinit var adsController: AdsController
+    @Inject lateinit var interstitials: InterstitialController
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
         billing.start()
+        adsConfig.start()
+        adsController.start()
+        interstitials.start()
+        appScope.launch { sessionTracker.startSession() }
         logLaunch()
         purgeTombstones()
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
-                override fun onStart(owner: LifecycleOwner) = billing.onForeground()
+                override fun onStart(owner: LifecycleOwner) {
+                    billing.onForeground()
+                    appScope.launch { sessionTracker.onForegrounded() }
+                }
+
+                override fun onStop(owner: LifecycleOwner) = sessionTracker.onBackgrounded()
             },
         )
     }

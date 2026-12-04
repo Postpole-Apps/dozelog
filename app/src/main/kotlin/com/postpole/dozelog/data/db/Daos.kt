@@ -57,6 +57,10 @@ interface LogEntryDao {
     @Query("SELECT * FROM log_entry WHERE babyId = :babyId AND deleted = 0 AND endAt IS NULL ORDER BY startAt DESC, id DESC")
     fun running(babyId: String): Flow<List<LogEntry>>
 
+    /** True while any baby has a running (or paused) timer. Query only: no schema change. */
+    @Query("SELECT EXISTS(SELECT 1 FROM log_entry WHERE endAt IS NULL AND deleted = 0)")
+    fun observeAnyRunning(): Flow<Boolean>
+
     @Query("SELECT COUNT(*) FROM log_entry WHERE deleted = 0")
     fun countAllActive(): Flow<Int>
 

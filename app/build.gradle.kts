@@ -49,6 +49,10 @@ if (signingAnySet && !signingComplete) {
     )
 }
 
+// Google's public sample ad units.
+val testBanner = "ca-app-pub-3940256099942544/9214589741"
+val testInterstitial = "ca-app-pub-3940256099942544/1033173712"
+
 android {
     namespace = "com.postpole.dozelog"
     compileSdk = 36
@@ -64,6 +68,15 @@ android {
         // One-time in-app product id for the Pro unlock. Override with -PproProductId=... if needed.
         val proProductId = providers.gradleProperty("proProductId").getOrElse("lifetime_full_access")
         buildConfigField("String", "PRO_PRODUCT_ID", "\"$proProductId\"")
+        buildConfigField(
+            "String",
+            "REMOVE_ADS_PRODUCT_ID",
+            "\"${providers.gradleProperty("removeAdsProductId").getOrElse("remove_ads")}\"",
+        )
+
+        // AdMob app id; defaults to Google's sample app id. Override with -PadmobAppId=...
+        manifestPlaceholders["admobAppId"] =
+            providers.gradleProperty("admobAppId").getOrElse("ca-app-pub-3940256099942544~3347511713")
     }
 
     signingConfigs {
@@ -78,7 +91,27 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Debug always uses Google's test ad units and may force a UMP geography (-PUMP_DEBUG_GEOGRAPHY=EEA).
+            buildConfigField("String", "AD_UNIT_BANNER_HISTORY", "\"$testBanner\"")
+            buildConfigField("String", "AD_UNIT_BANNER_TRENDS", "\"$testBanner\"")
+            buildConfigField("String", "AD_UNIT_BANNER_GROWTH", "\"$testBanner\"")
+            buildConfigField("String", "AD_UNIT_INTERSTITIAL_EXPORT", "\"$testInterstitial\"")
+            buildConfigField(
+                "String",
+                "UMP_DEBUG_GEOGRAPHY",
+                "\"${providers.gradleProperty("UMP_DEBUG_GEOGRAPHY").getOrElse("")}\"",
+            )
+        }
         release {
+            // Release reads real ids from -P properties and falls back to the test ids. No real ids are committed.
+            fun adUnit(property: String, fallback: String) =
+                "\"${providers.gradleProperty(property).getOrElse(fallback)}\""
+            buildConfigField("String", "AD_UNIT_BANNER_HISTORY", adUnit("adUnitBannerHistory", testBanner))
+            buildConfigField("String", "AD_UNIT_BANNER_TRENDS", adUnit("adUnitBannerTrends", testBanner))
+            buildConfigField("String", "AD_UNIT_BANNER_GROWTH", adUnit("adUnitBannerGrowth", testBanner))
+            buildConfigField("String", "AD_UNIT_INTERSTITIAL_EXPORT", adUnit("adUnitInterstitialExport", testInterstitial))
+            buildConfigField("String", "UMP_DEBUG_GEOGRAPHY", "\"\"")
             if (signingComplete) signingConfig = signingConfigs.getByName("release")
             // Native symbols for Crashlytics / Play Console (no-op when the app has no native code).
             ndk.debugSymbolLevel = "FULL"
@@ -160,6 +193,9 @@ dependencies {
     implementation(libs.firebase.crashlytics)
     implementation(libs.play.review)
     implementation(libs.play.app.update)
+    implementation(libs.play.services.ads)
+    implementation(libs.ump)
+    implementation(libs.firebase.config)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 

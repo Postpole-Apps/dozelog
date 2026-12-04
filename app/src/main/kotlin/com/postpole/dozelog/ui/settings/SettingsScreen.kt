@@ -1,7 +1,9 @@
 package com.postpole.dozelog.ui.settings
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.BuildConfig
 import com.postpole.dozelog.R
 import com.postpole.dozelog.data.ThemeMode
+import com.postpole.dozelog.ui.theme.Sizes
 
 @Composable
 fun SettingsScreen(
@@ -50,6 +54,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val isPro by viewModel.isPro.collectAsStateWithLifecycle()
+    val privacyOptionsRequired by viewModel.privacyOptionsRequired.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val dynamicColor by viewModel.dynamicColor.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -101,6 +106,17 @@ fun SettingsScreen(
                 modifier = Modifier.clickable(onClick = viewModel::restore),
             )
             HorizontalDivider()
+
+            if (privacyOptionsRequired) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_privacy_options)) },
+                    supportingContent = { Text(stringResource(R.string.settings_privacy_options_hint)) },
+                    modifier = Modifier
+                        .heightIn(min = Sizes.listRowMin)
+                        .clickable { context.findActivity()?.let(viewModel::showPrivacyOptions) },
+                )
+                HorizontalDivider()
+            }
 
             SectionHeader(R.string.settings_section_about)
             ListItem(
@@ -182,6 +198,12 @@ private fun ThemeMode.label(): Int = when (this) {
     ThemeMode.SYSTEM -> R.string.theme_system
     ThemeMode.LIGHT -> R.string.theme_light
     ThemeMode.DARK -> R.string.theme_dark
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 private fun Context.openLink(intent: Intent) {

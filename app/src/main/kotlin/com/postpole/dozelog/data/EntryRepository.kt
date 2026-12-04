@@ -112,6 +112,9 @@ class EntryRepository @Inject constructor(
     /** Running timers (`endAt == null`), newest first. */
     fun running(babyId: String): Flow<List<LogEntry>> = entries.running(babyId)
 
+    /** True while any baby has a running or paused timer. */
+    fun observeAnyRunning(): Flow<Boolean> = entries.observeAnyRunning()
+
     fun countAllActive(): Flow<Int> = entries.countAllActive()
 
     /** Distinct local days (in [zone]) that have at least one entry, oldest first. */
