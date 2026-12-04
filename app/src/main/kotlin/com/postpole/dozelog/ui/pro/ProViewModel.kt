@@ -1,6 +1,7 @@
 package com.postpole.dozelog.ui.pro
 
 import android.app.Activity
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.postpole.dozelog.billing.BillingRepository
@@ -21,11 +22,15 @@ import javax.inject.Inject
 class ProViewModel @Inject constructor(
     private val billing: BillingRepository,
     telemetry: Telemetry,
+    savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
+    /** Where the user came from: `settings` unless a prompt or gate passed `trigger=` to the route. */
+    val trigger: TriggerParam = triggerFrom(savedStateHandle.get<String>(ARG_TRIGGER))
+
     init {
         telemetry.log(
             AllowedEvent.PRO_SCREEN_VIEW,
-            mapOf(AllowedParam.TRIGGER to TriggerParam.SETTINGS, AllowedParam.PRODUCT to ProductParam.PRO),
+            mapOf(AllowedParam.TRIGGER to trigger, AllowedParam.PRODUCT to ProductParam.PRO),
         )
     }
 
@@ -36,10 +41,18 @@ class ProViewModel @Inject constructor(
     val messages: Flow<BillingMessage> = billing.messages
 
     fun buy(activity: Activity) {
-        billing.launchPurchase(activity, ProductIds.PRO)
+        billing.launchPurchase(activity, ProductIds.PRO, trigger)
     }
 
     fun restore() {
         viewModelScope.launch { billing.restore() }
+    }
+
+    companion object {
+        const val ARG_TRIGGER = "trigger"
+
+        /** An unknown or missing value is `settings`: the screen is always reachable from Settings. */
+        fun triggerFrom(raw: String?): TriggerParam =
+            TriggerParam.entries.firstOrNull { it.wire == raw } ?: TriggerParam.SETTINGS
     }
 }

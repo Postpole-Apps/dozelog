@@ -9,7 +9,9 @@ import androidx.datastore.preferences.core.edit
 import com.postpole.dozelog.telemetry.AllowedEvent
 import com.postpole.dozelog.telemetry.AllowedParam
 import com.postpole.dozelog.telemetry.NoOpTelemetry
+import com.postpole.dozelog.telemetry.ProductParam
 import com.postpole.dozelog.telemetry.Telemetry
+import com.postpole.dozelog.telemetry.TriggerParam
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -53,6 +55,9 @@ class BillingRepository(
     val isPro: StateFlow<Boolean> = entitlements
         .map { it.isPro }
         .stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** The trigger of the purchase flow in progress, per product. */
+    private val purchaseTriggers = ConcurrentHashMap<String, TriggerParam>()
 
     private val prices = ConcurrentHashMap<String, MutableStateFlow<String?>>()
     private val pendingFlows = ConcurrentHashMap<String, MutableStateFlow<Boolean>>()
@@ -122,11 +127,17 @@ class BillingRepository(
         if (started) scope.launch { refresh() }
     }
 
-    fun launchPurchase(activity: Activity, productId: String = ProductIds.PRO): Boolean {
+    /** [trigger] is where the user came from; it rides on `purchase_started` and the following `purchase`. */
+    fun launchPurchase(
+        activity: Activity,
+        productId: String = ProductIds.PRO,
+        trigger: TriggerParam? = null,
+    ): Boolean {
         val launched = gateway.launchPurchase(activity, productId)
         if (launched) {
+            if (trigger == null) purchaseTriggers.remove(productId) else purchaseTriggers[productId] = trigger
             ProductIds.param(productId)?.let {
-                telemetry.log(AllowedEvent.PURCHASE_STARTED, mapOf(AllowedParam.PRODUCT to it))
+                telemetry.log(AllowedEvent.PURCHASE_STARTED, withTrigger(it, trigger))
             }
         } else {
             telemetry.recordNonFatal(BillingException("Could not launch purchase flow"))
@@ -176,12 +187,20 @@ class BillingRepository(
     /** `purchase` for a fresh buy, `purchase_restored` when found on refresh/restore. Neither carries a price. */
     private fun logPurchaseEvent(productId: String, source: Source) {
         val product = ProductIds.param(productId) ?: return
-        val params = mapOf<AllowedParam, Any>(AllowedParam.PRODUCT to product)
         when (source) {
-            Source.PURCHASE_FLOW -> telemetry.log(AllowedEvent.PURCHASE, params)
-            Source.REFRESH -> telemetry.log(AllowedEvent.PURCHASE_RESTORED, params)
+            Source.PURCHASE_FLOW ->
+                telemetry.log(AllowedEvent.PURCHASE, withTrigger(product, purchaseTriggers.remove(productId)))
+            Source.REFRESH ->
+                telemetry.log(AllowedEvent.PURCHASE_RESTORED, mapOf(AllowedParam.PRODUCT to product))
         }
     }
+
+    private fun withTrigger(product: ProductParam, trigger: TriggerParam?): Map<AllowedParam, Any> =
+        if (trigger == null) {
+            mapOf(AllowedParam.PRODUCT to product)
+        } else {
+            mapOf(AllowedParam.PRODUCT to product, AllowedParam.TRIGGER to trigger)
+        }
 
     /** Play refunds unacknowledged purchases after 3 days, so retry now; the next refresh retries again. */
     private suspend fun acknowledgeWithRetry(token: String) {

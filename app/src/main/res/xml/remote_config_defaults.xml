@@ -12,4 +12,8 @@
     <entry><key>ads_rewarded_enabled</key><value>false</value></entry>
     <entry><key>ads_native_enabled</key><value>false</value></entry>
     <entry><key>ads_app_open_enabled</key><value>false</value></entry>
+    <entry><key>pro_auto_prompt_enabled</key><value>true</value></entry>
+    <entry><key>pro_auto_prompt_min_session</key><value>3</value></entry>
+    <entry><key>dz_auto_entries_threshold</key><value>50</value></entry>
+    <entry><key>dz_auto_growth_min_days</key><value>14</value></entry>
 </defaultsMap>
