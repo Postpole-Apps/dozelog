@@ -7,4 +7,6 @@
     <string name="tile_diaper">Nappy</string>
     <string name="sheet_diaper">Nappy</string>
     <string name="entry_type_diaper">Nappy</string>
+    <string name="sleep_place_crib">Cot</string>
+    <string name="sleep_place_pram">Pram</string>
 </resources>

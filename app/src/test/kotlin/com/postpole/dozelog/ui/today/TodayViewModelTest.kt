@@ -46,7 +46,8 @@ class TodayViewModelTest {
     @Test
     fun noFeedMeansNoData() {
         val h = harness()
-        runBlocking { until { h.vm.state.value.loaded } }
+        // Wait for the state built for the baby, not the empty one the view model emits before it exists.
+        runBlocking { until { h.vm.state.value.loaded && h.vm.state.value.baby != null } }
         assertNull(h.vm.state.value.chips.feedText)
         assertNull(h.vm.state.value.chips.diaperText)
         assertNull(h.vm.state.value.chips.sleepText)
@@ -94,8 +95,9 @@ class TodayViewModelTest {
         h.feed("f2", minutesAgo = 120)
         h.diaper("d1", minutesAgo = 30)
         h.add(logEntry("s1", type = EntryType.SLEEP, startAt = T0 - 5 * HOUR, endAt = T0 - 3 * HOUR))
-        runBlocking { until { h.vm.state.value.totals.feeds == 2 } }
+        // All four rows are written; wait for the state that has seen every one of them, not an earlier emission.
         val expected = TotalsEngine.dayTotals(h.allEntries(), emptyList(), h.vm.today(), ZoneOffset.UTC)
+        runBlocking { until { h.vm.state.value.totals == expected } }
         assertEquals(expected, h.vm.state.value.totals)
         assertEquals(100.0 + 100.0, h.vm.state.value.totals.bottleMl, 0.0)
         assertEquals(2 * HOUR, h.vm.state.value.totals.sleepMs)

@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.postpole.dozelog.domain.units.LengthUnit
 import com.postpole.dozelog.domain.units.UnitPrefs
@@ -66,6 +67,20 @@ class SettingsRepository @Inject constructor(
     /** The baby Today shows. It may name an archived or deleted baby; callers fall back (see CurrentBabySource). */
     val currentBabyId: Flow<String?> = dataStore.data.map { it[CURRENT_BABY_ID] }
 
+    /** True once the notification permission has been asked for (asked once, on the first timer start). */
+    val notifPermissionAsked: Flow<Boolean> = dataStore.data.map { it[NOTIF_PERMISSION_ASKED] ?: false }
+
+    suspend fun setNotifPermissionAsked() {
+        dataStore.edit { it[NOTIF_PERMISSION_ASKED] = true }
+    }
+
+    /** Epoch ms when the "notifications are off" card was dismissed, or null if it never was. */
+    val notifDeniedDismissedAt: Flow<Long?> = dataStore.data.map { it[NOTIF_DENIED_DISMISSED_AT] }
+
+    suspend fun dismissNotifDeniedCard(nowMs: Long) {
+        dataStore.edit { it[NOTIF_DENIED_DISMISSED_AT] = nowMs }
+    }
+
     suspend fun setCurrentBabyId(id: String) {
         dataStore.edit { it[CURRENT_BABY_ID] = id }
     }
@@ -108,5 +123,7 @@ class SettingsRepository @Inject constructor(
         val CURRENT_BABY_ID = stringPreferencesKey("current_baby_id")
         val SETUP_COMPLETE = booleanPreferencesKey("setup_complete")
         val ADULT_CONFIRMED = booleanPreferencesKey("adult_confirmed")
+        val NOTIF_PERMISSION_ASKED = booleanPreferencesKey("notif_permission_asked")
+        val NOTIF_DENIED_DISMISSED_AT = longPreferencesKey("notif_denied_dismissed_at")
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -42,6 +43,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.R
 import com.postpole.dozelog.ads.PromptScreen
 import com.postpole.dozelog.ads.ScreenSignals
+import com.postpole.dozelog.domain.format.formatDuration
+import com.postpole.dozelog.domain.timer.TimerEngine
+import com.postpole.dozelog.domain.timer.TimerKind
+import com.postpole.dozelog.domain.timer.TimerSnapshot
+import com.postpole.dozelog.ui.timer.rememberNowMs
+import java.time.Duration
 import com.postpole.dozelog.telemetry.TriggerParam
 import com.postpole.dozelog.ui.pro.ProPromptCardSlot
 import com.postpole.dozelog.ui.pro.ProPromptSheetHost
@@ -84,6 +91,7 @@ fun TodayScreen(
     contentPadding: PaddingValues,
     onOpenPro: (TriggerParam) -> Unit,
     showProPrompts: Boolean = true,
+    onOpenTimer: (TimerKind, String) -> Unit = { _, _ -> },
     viewModel: TodayViewModel = hiltViewModel(),
     slots: TodayPromptSlots = remember(onOpenPro) { TodayPromptSlots.pro(onOpenPro) },
 ) {
@@ -105,6 +113,7 @@ fun TodayScreen(
         viewModel.events.collect { event ->
             when (event) {
                 TodayEvent.SaveFailed -> pendingSaves = (pendingSaves - 1).coerceAtLeast(0)
+                is TodayEvent.OpenTimer -> onOpenTimer(event.kind, event.babyId)
                 is TodayEvent.Saved -> {
                     savedThisVisit = true
                     currentHaptic.performHapticFeedback(
@@ -149,8 +158,19 @@ fun TodayScreen(
             TodayContent(
                 state = state,
                 contentPadding = contentPadding,
-                onTile = { sheet = it },
-                card = if (promptsLive) ({ slots.card(Modifier.padding(top = Spacing.s), signals) }) else null,
+                onTile = { tile ->
+                    val kind = tile.timer
+                    val babyId = state.baby?.id
+                    if (kind != null) {
+                        if (babyId != null) onOpenTimer(kind, babyId)
+                    } else {
+                        sheet = tile
+                    }
+                },
+                onTimerOpen = { onOpenTimer(it.kind, it.babyId) },
+                onTimerPause = { viewModel.toggleTimerPause(it.id) },
+                onTimerStop = viewModel::stopTimer,
+                card =if (promptsLive) ({ slots.card(Modifier.padding(top = Spacing.s), signals) }) else null,
             )
         }
         SnackbarHost(
@@ -166,7 +186,8 @@ fun TodayScreen(
         val onDismiss = { sheet = null }
         val started = { pendingSaves += 1 }
         when (sheet) {
-            null -> Unit
+            // The timer tiles open their own screens; they never open a sheet.
+            null, QuickLog.BREAST, QuickLog.PUMP, QuickLog.SLEEP -> Unit
             QuickLog.DIAPER -> DiaperSheet(env, onDismiss) { kind, start, note ->
                 started()
                 viewModel.saveDiaper(kind, start, note)
@@ -199,14 +220,32 @@ fun TodayContent(
     onTile: (QuickLog) -> Unit,
     card: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
+    onTimerOpen: (TimerSnapshot) -> Unit = {},
+    onTimerPause: (TimerSnapshot) -> Unit = {},
+    onTimerStop: (TimerSnapshot) -> Unit = {},
 ) {
     val margin = Modifier.padding(horizontal = Sizes.screenMargin)
+    // Only ticks while a timer runs, so a quiet Today never wakes every second.
+    val nowMs = if (state.timers.isEmpty()) 0L else rememberNowMs().value
+    val runningTiles = state.timers.mapNotNull { timer ->
+        QuickLog.entries.firstOrNull { it.timer == timer.kind }?.let { it to formatDuration(Duration.ofMillis(TimerEngine.elapsedMs(timer, nowMs))) }
+    }.toMap()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = Spacing.s, bottom = contentPadding.calculateBottomPadding()),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s),
     ) {
-        // The running timer cards go first; the timers issue fills this slot.
+        // One card per running timer, above everything else.
+        items(state.timers, key = { "timer-${it.id}" }) { timer ->
+            TimerCard(
+                timer = timer,
+                nowMs = nowMs,
+                onOpen = { onTimerOpen(timer) },
+                onTogglePause = { onTimerPause(timer) },
+                onStop = { onTimerStop(timer) },
+                modifier = margin,
+            )
+        }
         item(key = "chips") { SinceChipsRow(state.chips, margin) }
         item(key = "totals") {
             Column(Modifier.fillMaxWidth()) {
@@ -225,7 +264,7 @@ fun TodayContent(
                 modifier = margin.padding(top = Spacing.s),
             )
         }
-        item(key = "tiles") { QuickLogGrid(QUICK_LOG_TILES, onTile, margin) }
+        item(key = "tiles") { QuickLogGrid(QUICK_LOG_TILES, onTile, margin, runningTiles) }
     }
 }
 
