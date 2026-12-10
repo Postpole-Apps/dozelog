@@ -1,6 +1,7 @@
 package com.postpole.dozelog.ui.pro
 
 import android.app.Activity
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.postpole.dozelog.billing.BillingRepository
@@ -21,11 +22,15 @@ import javax.inject.Inject
 class ProViewModel @Inject constructor(
     private val billing: BillingRepository,
     telemetry: Telemetry,
+    savedState: SavedStateHandle,
 ) : ViewModel() {
+    /** Where the user came from: `settings` or one of the `auto_*` prompt triggers. */
+    val trigger: TriggerParam = triggerFromArg(savedState.get<String>(TRIGGER_ARG))
+
     init {
         telemetry.log(
             AllowedEvent.PRO_SCREEN_VIEW,
-            mapOf(AllowedParam.TRIGGER to TriggerParam.SETTINGS, AllowedParam.PRODUCT to ProductParam.PRO),
+            mapOf(AllowedParam.TRIGGER to trigger, AllowedParam.PRODUCT to ProductParam.PRO),
         )
     }
 
@@ -36,10 +41,26 @@ class ProViewModel @Inject constructor(
     val messages: Flow<BillingMessage> = billing.messages
 
     fun buy(activity: Activity) {
-        billing.launchPurchase(activity, ProductIds.PRO)
+        billing.launchPurchase(activity, ProductIds.PRO, trigger)
     }
 
     fun restore() {
         viewModelScope.launch { billing.restore() }
+    }
+
+    companion object {
+        const val TRIGGER_ARG = "trigger"
+
+        private val ARG_TRIGGERS = listOf(
+            TriggerParam.SETTINGS,
+            TriggerParam.AUTO_ENTRIES_MILESTONE,
+            TriggerParam.AUTO_TRENDS_WEEK_FULL,
+            TriggerParam.AUTO_GROWTH_LOGGED,
+            TriggerParam.AUTO_SECOND_BABY_ADDED,
+        )
+
+        /** An unknown or missing argument is `settings`, so a bad value never reaches analytics. */
+        fun triggerFromArg(arg: String?): TriggerParam =
+            ARG_TRIGGERS.firstOrNull { it.wire == arg } ?: TriggerParam.SETTINGS
     }
 }

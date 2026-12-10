@@ -15,7 +15,13 @@ import com.postpole.dozelog.ads.AdsPolicy
 import com.postpole.dozelog.ads.AdsSdk
 import com.postpole.dozelog.ads.ConsentClient
 import com.postpole.dozelog.ads.GoogleAdsSdk
+import com.postpole.dozelog.ads.ProPromptConfigSource
+import com.postpole.dozelog.ads.ProPromptCoordinator
+import com.postpole.dozelog.ads.ProPromptPolicy
+import com.postpole.dozelog.ads.ProPromptStore
+import com.postpole.dozelog.ads.PromptStats
 import com.postpole.dozelog.ads.RemoteAdsConfigSource
+import com.postpole.dozelog.ads.RemoteProPromptConfigSource
 import com.postpole.dozelog.ads.RunningTimerSource
 import com.postpole.dozelog.ads.SessionTracker
 import com.postpole.dozelog.ads.UmpConsentClient
@@ -38,6 +44,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import java.security.SecureRandom
 import java.time.Clock
 import java.time.ZoneId
@@ -123,6 +130,52 @@ object AppModule {
     @Singleton
     fun provideSessionTracker(dataStore: DataStore<Preferences>, clock: Clock): SessionTracker =
         SessionTracker(dataStore, clock)
+
+    @Provides
+    @Singleton
+    fun provideProPromptStore(dataStore: DataStore<Preferences>): ProPromptStore = ProPromptStore(dataStore)
+
+    @Provides
+    @Singleton
+    fun provideProPromptPolicy(clock: Clock): ProPromptPolicy = ProPromptPolicy(clock)
+
+    @Provides
+    @Singleton
+    fun provideProPromptConfigSource(@ApplicationContext context: Context): ProPromptConfigSource =
+        RemoteProPromptConfigSource(context)
+
+    @Provides
+    @Singleton
+    fun providePromptStats(entries: EntryRepository): PromptStats = object : PromptStats {
+        override suspend fun activeEntryCount(): Int = entries.countAllActive().first()
+
+        override suspend fun daysWithEntries(): Int = entries.countDaysWithEntries(ZoneId.systemDefault())
+    }
+
+    @Provides
+    @Singleton
+    fun provideProPromptCoordinator(
+        store: ProPromptStore,
+        policy: ProPromptPolicy,
+        config: ProPromptConfigSource,
+        session: SessionTracker,
+        billing: BillingRepository,
+        timers: RunningTimerSource,
+        stats: PromptStats,
+        telemetry: Telemetry,
+        clock: Clock,
+    ): ProPromptCoordinator = ProPromptCoordinator(
+        store = store,
+        policy = policy,
+        configSource = config,
+        session = session,
+        entitlements = billing.entitlements,
+        timers = timers,
+        stats = stats,
+        telemetry = telemetry,
+        clock = clock,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    )
 
     @Provides
     @Singleton

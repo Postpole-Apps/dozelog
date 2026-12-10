@@ -60,7 +60,7 @@ class FloatingToolbarTest {
 
     @Test
     fun clickingHistorySelectsItAndShowsItsEmptyState() {
-        rule.setContent { DozelogTheme(darkTheme = false) { AppNavHost() } }
+        rule.setContent { DozelogTheme(darkTheme = false) { AppNavHost(showProPrompts = false) } }
         rule.onNodeWithText(context.getString(R.string.today_empty_title)).assertExists()
         rule.onNodeWithContentDescription("History").performClick()
         rule.waitForIdle()

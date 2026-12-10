@@ -122,4 +122,17 @@ class EntryRepository @Inject constructor(
         entries.observeStartTimes(babyId).map { starts ->
             starts.map { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }.distinct()
         }
+
+    /** Distinct local days (in [zone]) with at least one active entry, any baby. */
+    suspend fun countDaysWithEntries(zone: ZoneId): Int =
+        entries.allStartTimes().mapTo(HashSet()) { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }.size
+
+    /** Feed entries per local day for the [days] days up to and including [today], oldest first. */
+    fun observeDailyFeedCounts(today: LocalDate, days: Int, zone: ZoneId): Flow<List<Int>> {
+        val first = today.minusDays((days - 1).toLong())
+        return entries.observeFeedStartTimes(first.atStartOfDay(zone).toInstant().toEpochMilli()).map { starts ->
+            val perDay = starts.groupingBy { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }.eachCount()
+            List(days) { perDay[first.plusDays(it.toLong())] ?: 0 }
+        }
+    }
 }

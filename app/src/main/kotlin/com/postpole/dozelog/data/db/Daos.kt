@@ -67,6 +67,14 @@ interface LogEntryDao {
     @Query("SELECT startAt FROM log_entry WHERE babyId = :babyId AND deleted = 0 ORDER BY startAt")
     fun observeStartTimes(babyId: String): Flow<List<Long>>
 
+    /** Start times of every active entry, any baby. Query only: no schema change. */
+    @Query("SELECT startAt FROM log_entry WHERE deleted = 0")
+    suspend fun allStartTimes(): List<Long>
+
+    /** Start times of active BREAST and BOTTLE entries at or after [fromMs], any baby. */
+    @Query("SELECT startAt FROM log_entry WHERE deleted = 0 AND type IN ('BREAST', 'BOTTLE') AND startAt >= :fromMs")
+    fun observeFeedStartTimes(fromMs: Long): Flow<List<Long>>
+
     @Query("UPDATE log_entry SET deleted = :deleted, updatedAt = :updatedAt, deviceId = :deviceId WHERE id = :id")
     suspend fun setDeleted(id: String, deleted: Boolean, updatedAt: Long, deviceId: String)
 
