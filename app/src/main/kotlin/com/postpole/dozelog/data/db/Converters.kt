@@ -2,11 +2,19 @@ package com.postpole.dozelog.data.db
 
 import androidx.room.TypeConverter
 import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 /** Enums are stored by `name`; [LocalDate] as ISO `yyyy-MM-dd`. Unknown names read as null. */
 class Converters {
     @TypeConverter fun localDateToString(value: LocalDate?): String? = value?.toString()
-    @TypeConverter fun stringToLocalDate(value: String?): LocalDate? = value?.let(LocalDate::parse)
+    @TypeConverter fun stringToLocalDate(value: String?): LocalDate? = value?.let {
+        try {
+            LocalDate.parse(it)
+        } catch (_: DateTimeParseException) {
+            // Fixed message and no cause: the stored string must never reach a crash report.
+            throw IllegalStateException("Stored date is not a valid ISO date")
+        }
+    }
 
     @TypeConverter fun entryTypeToString(value: EntryType?): String? = value?.name
     @TypeConverter fun stringToEntryType(value: String?): EntryType? = value?.let { enumOrNull<EntryType>(it) }
