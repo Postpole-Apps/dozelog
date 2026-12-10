@@ -29,6 +29,9 @@ class ManifestFlagsTest {
         val perms = elements("uses-permission")
         assertTrue(perms.any { it.attr("name") == "android.permission.INTERNET" })
         assertTrue(perms.any { it.attr("name") == "com.google.android.gms.permission.AD_ID" })
-        assertFalse(perms.any { it.hasAttributeNS("http://schemas.android.com/tools", "node") })
+        // The ad and network permissions are never removed. (Timers remove only WorkManager's unused foreground-service permission.)
+        val protected = setOf("android.permission.INTERNET", "com.google.android.gms.permission.AD_ID")
+        assertFalse(perms.filter { it.attr("name") in protected }.any { it.hasAttributeNS("http://schemas.android.com/tools", "node") })
+        assertFalse(perms.any { it.attr("name").contains("ADSERVICES") && it.hasAttributeNS("http://schemas.android.com/tools", "node") })
     }
 }

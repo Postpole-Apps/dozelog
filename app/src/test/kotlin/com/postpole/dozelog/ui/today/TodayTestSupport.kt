@@ -5,6 +5,7 @@ import com.postpole.dozelog.ads.PromptTriggers
 import com.postpole.dozelog.data.CurrentBabySource
 import com.postpole.dozelog.data.DbEnv
 import com.postpole.dozelog.data.SettingsRepository
+import com.postpole.dozelog.data.TimerRepository
 import com.postpole.dozelog.data.T0
 import com.postpole.dozelog.data.baby
 import com.postpole.dozelog.data.logEntry
@@ -69,12 +70,20 @@ class TodayHarness(
         if (unconfinedMain) Dispatchers.setMain(Dispatchers.Unconfined)
     }
 
+    val telemetry = GuardedTelemetry(sink, debug = true)
+    val savedEvents = SavedEvents()
+    val timers = TimerRepository(
+        env.entries, env.db.logEntryDao(), env.db.breastSegmentDao(), settings, telemetry, env.clock, zone, Random(11),
+    )
+
     val vm = TodayViewModel(
         currentBaby = CurrentBabySource(env.babies, settings),
         entries = env.entries,
         growth = env.growthRepo,
+        timers = timers,
+        savedEvents = savedEvents,
         settings = settings,
-        telemetry = GuardedTelemetry(sink, debug = true),
+        telemetry = telemetry,
         triggers = triggers,
         clock = env.clock,
         zone = zone,

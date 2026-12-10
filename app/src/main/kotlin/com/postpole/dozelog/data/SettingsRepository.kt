@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.postpole.dozelog.domain.units.LengthUnit
 import com.postpole.dozelog.domain.units.UnitPrefs
@@ -70,6 +71,35 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[CURRENT_BABY_ID] = id }
     }
 
+    /** Paused pumps: entry id -> when the pause began (epoch ms), from the `pump_paused_at:<entryId>` keys. */
+    val pumpPausedAt: Flow<Map<String, Long>> = dataStore.data.map { prefs ->
+        prefs.asMap().entries.mapNotNull { (key, value) ->
+            if (key.name.startsWith(PUMP_PAUSED_PREFIX) && value is Long) key.name.removePrefix(PUMP_PAUSED_PREFIX) to value else null
+        }.toMap()
+    }
+
+    suspend fun setPumpPausedAt(entryId: String, at: Long) {
+        dataStore.edit { it[longPreferencesKey(PUMP_PAUSED_PREFIX + entryId)] = at }
+    }
+
+    suspend fun clearPumpPausedAt(entryId: String) {
+        dataStore.edit { it.remove(longPreferencesKey(PUMP_PAUSED_PREFIX + entryId)) }
+    }
+
+    /** True once the notification permission was asked for, so it is asked only once. */
+    val notifPermissionAsked: Flow<Boolean> = dataStore.data.map { it[NOTIF_PERMISSION_ASKED] ?: false }
+
+    suspend fun markNotifPermissionAsked() {
+        dataStore.edit { it[NOTIF_PERMISSION_ASKED] = true }
+    }
+
+    /** When the "notifications are off" card was dismissed (epoch ms), or null. */
+    val notifCardDismissedAt: Flow<Long?> = dataStore.data.map { it[NOTIF_CARD_DISMISSED_AT] }
+
+    suspend fun setNotifCardDismissedAt(at: Long) {
+        dataStore.edit { it[NOTIF_CARD_DISMISSED_AT] = at }
+    }
+
     suspend fun setUnits(prefs: UnitPrefs) {
         dataStore.edit {
             it[VOLUME_UNIT] = prefs.volume.name
@@ -108,5 +138,8 @@ class SettingsRepository @Inject constructor(
         val CURRENT_BABY_ID = stringPreferencesKey("current_baby_id")
         val SETUP_COMPLETE = booleanPreferencesKey("setup_complete")
         val ADULT_CONFIRMED = booleanPreferencesKey("adult_confirmed")
+        const val PUMP_PAUSED_PREFIX = "pump_paused_at:"
+        val NOTIF_PERMISSION_ASKED = booleanPreferencesKey("notif_permission_asked")
+        val NOTIF_CARD_DISMISSED_AT = longPreferencesKey("notif_card_dismissed_at")
     }
 }

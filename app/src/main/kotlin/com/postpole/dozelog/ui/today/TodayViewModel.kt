@@ -9,6 +9,10 @@ import com.postpole.dozelog.data.CurrentBabySource
 import com.postpole.dozelog.data.EntryRepository
 import com.postpole.dozelog.data.GrowthRepository
 import com.postpole.dozelog.data.SettingsRepository
+import com.postpole.dozelog.data.TimerRepository
+import com.postpole.dozelog.domain.timer.RunningTimer
+import com.postpole.dozelog.domain.timer.TimerEngine
+import kotlinx.coroutines.flow.merge
 import com.postpole.dozelog.data.db.Baby
 import com.postpole.dozelog.data.db.BottleContent
 import com.postpole.dozelog.data.db.DiaperKind
@@ -109,9 +113,16 @@ data class TodayState(
         com.postpole.dozelog.domain.units.LengthUnit.CM,
     ),
     val lastBottleMl: Double? = null,
+    /** This baby's running or paused timers, newest first. The cards and tiles read these. */
+    val timers: List<RunningTimer> = emptyList(),
+    /** The minute-aligned time the state was built at (epoch ms). */
+    val nowMs: Long = 0L,
 )
 
 enum class SavedType(val labelRes: Int) {
+    BREAST(R.string.entry_type_breast),
+    PUMP(R.string.entry_type_pump),
+    SLEEP(R.string.entry_type_sleep),
     DIAPER(R.string.entry_type_diaper),
     BOTTLE(R.string.entry_type_bottle),
     SOLIDS(R.string.entry_type_solids),
@@ -139,6 +150,7 @@ fun buildTodayState(
     units: UnitPrefs,
     lastBottleMl: Double?,
     locale: java.util.Locale = java.util.Locale.getDefault(),
+    timers: List<RunningTimer> = emptyList(),
 ): TodayState {
     val day = now.atZone(zone).toLocalDate()
     val feedTimerRunning = entries.any { it.type == EntryType.BREAST && it.endAt == null }
@@ -170,6 +182,8 @@ fun buildTodayState(
         firstRun = entryCount == 0,
         units = units,
         lastBottleMl = lastBottleMl,
+        timers = timers.sortedByDescending { it.entry.startAt },
+        nowMs = now.toEpochMilli(),
     )
 }
 
@@ -199,6 +213,8 @@ class TodayViewModel @Inject constructor(
     private val currentBaby: CurrentBabySource,
     private val entries: EntryRepository,
     private val growth: GrowthRepository,
+    private val timers: TimerRepository,
+    private val savedEvents: SavedEvents,
     settings: SettingsRepository,
     private val telemetry: Telemetry,
     private val triggers: PromptTriggers,
@@ -230,10 +246,12 @@ class TodayViewModel @Inject constructor(
                 entries.countForBaby(baby.id),
                 entries.lastBottleMl(baby.id),
                 unitPrefs,
-            ) { slice, count, lastMl, units -> Inputs(slice.entries, slice.segments, count, lastMl, units) }
+                timers.observeRunning(baby.id),
+            ) { slice, count, lastMl, units, running -> Inputs(slice.entries, slice.segments, count, lastMl, units, running) }
             combine(inputs, now) { i, at ->
                 buildTodayState(
                     baby, babies, i.entries, i.segments, at, zone, timeFormat.is24Hour(), i.count, i.units, i.lastMl,
+                    timers = i.running,
                 )
             }
         }
@@ -244,10 +262,46 @@ class TodayViewModel @Inject constructor(
         val count: Int,
         val lastMl: Double?,
         val units: UnitPrefs,
+        val running: List<RunningTimer>,
     )
 
     private val _events = Channel<TodayEvent>(Channel.BUFFERED)
-    val events: Flow<TodayEvent> = _events.receiveAsFlow()
+
+    /** Today's own saves, plus saves from the timer screens. */
+    val events: Flow<TodayEvent> = merge(_events.receiveAsFlow(), savedEvents.events)
+
+    /** Pause or resume a timer from its card. */
+    fun pauseResume(timer: RunningTimer, nowMs: Long) {
+        viewModelScope.launch {
+            if (TimerEngine.snapshot(timer, nowMs).paused) timers.resume(timer.entry.id) else timers.pause(timer.entry.id)
+        }
+    }
+
+    fun nowMs(): Long = clock.millis()
+
+    /** A pump asks for volumes and a forgotten timer asks for its end time: both happen on the timer screen. */
+    fun stopNeedsTimerScreen(timer: RunningTimer, nowMs: Long): Boolean =
+        timer.entry.type == EntryType.PUMP || TimerEngine.snapshot(timer, nowMs).hint
+
+    /** Stop & save from a card: `endAt = now`, then "<type> saved" with Undo. */
+    fun stop(timer: RunningTimer) {
+        viewModelScope.launch {
+            if (!timers.stop(timer.entry.id)) return@launch
+            val type = when (timer.entry.type) {
+                EntryType.BREAST -> SavedType.BREAST
+                EntryType.PUMP -> SavedType.PUMP
+                else -> SavedType.SLEEP
+            }
+            savedEvents.post(TodayEvent.Saved(timer.entry.id, type))
+            try {
+                triggers.onEntrySaved()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                telemetry.recordNonFatal(e)
+            }
+        }
+    }
 
     fun today(): LocalDate = clock.instant().atZone(zone).toLocalDate()
 

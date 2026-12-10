@@ -1,5 +1,6 @@
 package com.postpole.dozelog
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +18,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.ads.ConsentManager
 import com.postpole.dozelog.data.ThemeMode
+import com.postpole.dozelog.data.db.EntryType
+import com.postpole.dozelog.timers.TimerIntents
+import com.postpole.dozelog.timers.TimerNotifier
+import com.postpole.dozelog.ui.timer.TimerLaunch
 import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.ui.AppNavHost
 import com.postpole.dozelog.ui.MainViewModel
@@ -34,9 +39,25 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var update: InAppUpdate
 
+    /** The timer a notification tap asked for; cleared once the nav host has opened it. */
+    private var launchTimer by mutableStateOf<TimerLaunch?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        launchTimer = timerFrom(intent)
+    }
+
+    private fun timerFrom(intent: Intent?): TimerLaunch? {
+        if (intent?.action != TimerNotifier.ACTION_OPEN) return null
+        val type = intent.getStringExtra(TimerIntents.EXTRA_TIMER_TYPE)?.let { name -> EntryType.entries.firstOrNull { it.name == name } }
+        val baby = intent.getStringExtra(TimerIntents.EXTRA_BABY_ID)
+        return if (type != null && baby != null) TimerLaunch(type, baby) else null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) launchTimer = timerFrom(intent)
         update = InAppUpdate(this, onError = telemetry::recordNonFatal)
         if (savedInstanceState == null) update.check()
         setContent {
@@ -51,7 +72,14 @@ class MainActivity : ComponentActivity() {
             DozelogTheme(darkTheme = dark, dynamicColor = theme.dynamicColor) {
                 // Blank for the instant it takes to read the two setup flags.
                 val start by viewModel.startRoute.collectAsStateWithLifecycle()
-                start?.let { AppNavHost(startDestination = it, onScreen = viewModel::onScreen) }
+                start?.let {
+                    AppNavHost(
+                        startDestination = it,
+                        onScreen = viewModel::onScreen,
+                        launchTimer = launchTimer,
+                        onLaunchHandled = { launchTimer = null },
+                    )
+                }
                 if (updateReady && !dismissed) {
                     AlertDialog(
                         onDismissRequest = { dismissed = true },

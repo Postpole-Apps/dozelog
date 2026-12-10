@@ -2,7 +2,9 @@ package com.postpole.dozelog.ui
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
@@ -13,7 +15,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.postpole.dozelog.R
+import com.postpole.dozelog.data.db.EntryType
 import com.postpole.dozelog.ui.babies.BabiesScreen
+import com.postpole.dozelog.ui.timer.BreastTimerScreen
+import com.postpole.dozelog.ui.timer.LocalOpenTimer
+import com.postpole.dozelog.ui.timer.PumpTimerScreen
+import com.postpole.dozelog.ui.timer.SleepTimerScreen
+import com.postpole.dozelog.ui.timer.TimerLaunch
+import com.postpole.dozelog.ui.timer.TimerViewModel
 import com.postpole.dozelog.ui.growth.GrowthScreen
 import com.postpole.dozelog.ui.history.HistoryScreen
 import com.postpole.dozelog.telemetry.TriggerParam
@@ -37,6 +46,19 @@ object Routes {
     const val SETUP = "setup"
     const val BABIES = "babies"
 
+    /** The timer routes. The nav argument is the baby; the type is in the route. */
+    const val TIMER_BREAST_PATTERN = "timer/breast/{babyId}"
+    const val TIMER_PUMP_PATTERN = "timer/pump/{babyId}"
+    const val TIMER_SLEEP_PATTERN = "timer/sleep/{babyId}"
+
+    /** The route for a timer type, or null for an entry type that has no timer. */
+    fun timer(type: EntryType, babyId: String): String? = when (type) {
+        EntryType.BREAST -> "timer/breast/$babyId"
+        EntryType.PUMP -> "timer/pump/$babyId"
+        EntryType.SLEEP -> "timer/sleep/$babyId"
+        else -> null
+    }
+
     /** The Pro route pattern; `trigger` is `settings`, `babies` or an `auto_*` value. */
     const val PRO_PATTERN = "pro?trigger={trigger}"
 
@@ -57,8 +79,21 @@ fun AppNavHost(
         TodayScreen(padding, onOpenPro, showProPrompts)
     },
     todayTitle: (@Composable (onManageBabies: () -> Unit) -> Unit)? = { BabySwitcherHost(it) },
+    // A tap on a timer notification: open that timer once, then report it handled.
+    launchTimer: TimerLaunch? = null,
+    onLaunchHandled: () -> Unit = {},
 ) {
     val navController = rememberNavController()
+    val openTimer: (EntryType, String) -> Unit = { type, babyId ->
+        Routes.timer(type, babyId)?.let { navController.navigate(it) }
+    }
+    val timerArgs = listOf(navArgument(TimerViewModel.BABY_ARG) { type = NavType.StringType })
+    LaunchedEffect(launchTimer) {
+        if (launchTimer != null) {
+            if (startDestination == Routes.TODAY) openTimer(launchTimer.type, launchTimer.babyId)
+            onLaunchHandled()
+        }
+    }
     DisposableEffect(navController) {
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
             destination.route?.let(onScreen)
@@ -96,7 +131,17 @@ fun AppNavHost(
             null
         },
     ) { padding ->
+        CompositionLocalProvider(LocalOpenTimer provides openTimer) {
         NavHost(navController = navController, startDestination = startDestination) {
+            composable(Routes.TIMER_BREAST_PATTERN, arguments = timerArgs) {
+                BreastTimerScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Routes.TIMER_PUMP_PATTERN, arguments = timerArgs) {
+                PumpTimerScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Routes.TIMER_SLEEP_PATTERN, arguments = timerArgs) {
+                SleepTimerScreen(onBack = { navController.popBackStack() })
+            }
             composable(Routes.SETUP) {
                 SetupScreen(
                     onDone = {
@@ -135,6 +180,7 @@ fun AppNavHost(
             ) {
                 ProScreen(onBack = { navController.popBackStack() })
             }
+        }
         }
     }
 }

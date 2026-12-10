@@ -11,6 +11,9 @@ class LocaleTermsTest {
     private val nappyFolders = listOf("values-en-rGB", "values-en-rAU", "values-en-rNZ", "values-en-rIE")
     private val resDir = File("src/main/res")
 
+    /** Other spelling variants these folders carry besides nappy: the sleep place chips "Cot" and "Pram". */
+    private val SPELLING_VARIANT_KEYS = setOf("sleep_place_crib", "sleep_place_pram")
+
     /** name -> text for every string and plurals item in [folder]; null if the folder has no strings.xml. */
     private fun read(folder: String): Map<String, String>? {
         val file = File(resDir, "$folder/strings.xml")
@@ -65,10 +68,18 @@ class LocaleTermsTest {
         val defaults = read("values").orEmpty()
         val extra = nappyFolders.flatMap { folder ->
             read(folder).orEmpty().filter { (key, value) ->
-                value.contains("nappy", ignoreCase = true).not() && value.contains("nappies", ignoreCase = true).not() ||
-                    key !in defaults
+                key !in SPELLING_VARIANT_KEYS && (
+                    value.contains("nappy", ignoreCase = true).not() && value.contains("nappies", ignoreCase = true).not() ||
+                        key !in defaults
+                    )
             }.keys.map { "$folder/$it" }
         }
         assertTrue("Keys that don't belong in a nappy folder: $extra", extra.isEmpty())
+        // The spelling-variant keys must exist in the default strings and carry the variant in every folder.
+        nappyFolders.forEach { folder ->
+            val strings = read(folder).orEmpty()
+            assertTrue("$folder: crib is Cot", strings["sleep_place_crib"] == "Cot" && "sleep_place_crib" in defaults)
+            assertTrue("$folder: pram is Pram", strings["sleep_place_pram"] == "Pram" && "sleep_place_pram" in defaults)
+        }
     }
 }

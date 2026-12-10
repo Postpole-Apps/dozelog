@@ -48,6 +48,9 @@ class MainViewModel @Inject constructor(
             Routes.SETTINGS to ScreenName.SETTINGS,
             Routes.PRO to ScreenName.PAYWALL,
             Routes.PRO_PATTERN to ScreenName.PAYWALL,
+            Routes.TIMER_BREAST_PATTERN to ScreenName.TIMER_BREAST,
+            Routes.TIMER_PUMP_PATTERN to ScreenName.TIMER_PUMP,
+            Routes.TIMER_SLEEP_PATTERN to ScreenName.TIMER_SLEEP,
         )
 
         fun screenFor(route: String): ScreenName? = SCREENS[route]

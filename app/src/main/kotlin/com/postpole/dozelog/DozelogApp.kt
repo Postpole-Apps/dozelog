@@ -18,6 +18,7 @@ import com.postpole.dozelog.data.PurgeJob
 import com.postpole.dozelog.telemetry.AllowedEvent
 import com.postpole.dozelog.telemetry.Breadcrumb
 import com.postpole.dozelog.telemetry.Telemetry
+import com.postpole.dozelog.timers.TimerNotifier
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,7 @@ class DozelogApp : Application() {
     @Inject lateinit var adsController: AdsController
     @Inject lateinit var interstitials: InterstitialController
     @Inject lateinit var proPrompts: ProPromptCoordinator
+    @Inject lateinit var timerNotifier: TimerNotifier
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -50,6 +52,8 @@ class DozelogApp : Application() {
         interstitials.start()
         proPrompts.start()
         appScope.launch { sessionTracker.startSession() }
+        // Every timer write re-posts its notification, in the app and in the process a notification button starts.
+        timerNotifier.start(appScope)
         logLaunch()
         purgeTombstones()
         ProcessLifecycleOwner.get().lifecycle.addObserver(
@@ -57,6 +61,7 @@ class DozelogApp : Application() {
                 override fun onStart(owner: LifecycleOwner) {
                     billing.onForeground()
                     appScope.launch { sessionTracker.onForegrounded() }
+                    appScope.launch { timerNotifier.refresh() }
                 }
 
                 override fun onStop(owner: LifecycleOwner) = sessionTracker.onBackgrounded()

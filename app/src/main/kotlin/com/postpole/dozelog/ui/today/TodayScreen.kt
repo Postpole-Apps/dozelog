@@ -42,7 +42,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.R
 import com.postpole.dozelog.ads.PromptScreen
 import com.postpole.dozelog.ads.ScreenSignals
+import com.postpole.dozelog.domain.format.formatDuration
+import com.postpole.dozelog.domain.timer.RunningTimer
+import com.postpole.dozelog.domain.timer.TimerEngine
 import com.postpole.dozelog.telemetry.TriggerParam
+import com.postpole.dozelog.ui.timer.LocalOpenTimer
+import java.time.Duration
 import com.postpole.dozelog.ui.pro.ProPromptCardSlot
 import com.postpole.dozelog.ui.pro.ProPromptSheetHost
 import com.postpole.dozelog.ui.quicklog.BottleSheet
@@ -93,6 +98,7 @@ fun TodayScreen(
     val haptic = LocalHapticFeedback.current
     val resources = LocalContext.current.resources
     val currentHaptic by rememberUpdatedState(haptic)
+    val openTimer = LocalOpenTimer.current
 
     var sheet by rememberSaveable { mutableStateOf<QuickLog?>(null) }
     var pendingSaves by remember { mutableIntStateOf(0) }
@@ -149,8 +155,17 @@ fun TodayScreen(
             TodayContent(
                 state = state,
                 contentPadding = contentPadding,
-                onTile = { sheet = it },
+                onTile = { tile ->
+                    val timerType = tile.timer
+                    val baby = state.baby
+                    if (timerType == null) sheet = tile else if (baby != null) openTimer(timerType, baby.id)
+                },
                 card = if (promptsLive) ({ slots.card(Modifier.padding(top = Spacing.s), signals) }) else null,
+                onOpenTimer = { openTimer(it.entry.type, it.entry.babyId) },
+                onPauseResumeTimer = viewModel::pauseResume,
+                onStopTimer = { timer ->
+                    if (viewModel.stopNeedsTimerScreen(timer, viewModel.nowMs())) openTimer(timer.entry.type, timer.entry.babyId) else viewModel.stop(timer)
+                },
             )
         }
         SnackbarHost(
@@ -166,7 +181,7 @@ fun TodayScreen(
         val onDismiss = { sheet = null }
         val started = { pendingSaves += 1 }
         when (sheet) {
-            null -> Unit
+            null, QuickLog.BREAST, QuickLog.PUMP, QuickLog.SLEEP -> Unit // The timer tiles open a screen, not a sheet.
             QuickLog.DIAPER -> DiaperSheet(env, onDismiss) { kind, start, note ->
                 started()
                 viewModel.saveDiaper(kind, start, note)
@@ -199,6 +214,9 @@ fun TodayContent(
     onTile: (QuickLog) -> Unit,
     card: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
+    onOpenTimer: (RunningTimer) -> Unit = {},
+    onPauseResumeTimer: (RunningTimer, Long) -> Unit = { _, _ -> },
+    onStopTimer: (RunningTimer) -> Unit = {},
 ) {
     val margin = Modifier.padding(horizontal = Sizes.screenMargin)
     LazyColumn(
@@ -206,7 +224,10 @@ fun TodayContent(
         contentPadding = PaddingValues(top = Spacing.s, bottom = contentPadding.calculateBottomPadding()),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s),
     ) {
-        // The running timer cards go first; the timers issue fills this slot.
+        // Running timer cards go first, one per running timer for this baby.
+        if (state.timers.isNotEmpty()) {
+            item(key = "timer-cards") { TimerCards(state.timers, onOpenTimer, onPauseResumeTimer, onStopTimer, margin) }
+        }
         item(key = "chips") { SinceChipsRow(state.chips, margin) }
         item(key = "totals") {
             Column(Modifier.fillMaxWidth()) {
@@ -225,7 +246,12 @@ fun TodayContent(
                 modifier = margin.padding(top = Spacing.s),
             )
         }
-        item(key = "tiles") { QuickLogGrid(QUICK_LOG_TILES, onTile, margin) }
+        item(key = "tiles") {
+            val running = state.timers.mapNotNull { timer ->
+                quickLogFor(timer.entry.type)?.let { it to formatDuration(Duration.ofMillis(TimerEngine.snapshot(timer, state.nowMs).elapsedMs)) }
+            }.toMap()
+            QuickLogGrid(QUICK_LOG_TILES, onTile, margin, running)
+        }
     }
 }
 
