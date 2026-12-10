@@ -49,7 +49,8 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
             DozelogTheme(darkTheme = dark, dynamicColor = theme.dynamicColor) {
-                AppNavHost(onScreen = viewModel::onScreen)
+                val start by viewModel.startDestination.collectAsStateWithLifecycle()
+                start?.let { AppNavHost(startDestination = it, onScreen = viewModel::onScreen) }
                 if (updateReady && !dismissed) {
                     AlertDialog(
                         onDismissRequest = { dismissed = true },

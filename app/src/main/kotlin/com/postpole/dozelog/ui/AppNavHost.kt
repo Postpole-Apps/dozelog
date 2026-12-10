@@ -20,7 +20,9 @@ import com.postpole.dozelog.telemetry.TriggerParam
 import com.postpole.dozelog.ui.pro.ProPromptSheetHost
 import com.postpole.dozelog.ui.pro.ProScreen
 import com.postpole.dozelog.ui.pro.ProViewModel
+import com.postpole.dozelog.ui.babies.BabiesScreen
 import com.postpole.dozelog.ui.settings.SettingsScreen
+import com.postpole.dozelog.ui.setup.SetupScreen
 import com.postpole.dozelog.ui.shell.DozelogScaffold
 import com.postpole.dozelog.ui.shell.TopLevelDestination
 import com.postpole.dozelog.ui.today.TodayScreen
@@ -33,6 +35,8 @@ object Routes {
     const val GROWTH = "growth"
     const val SETTINGS = "settings"
     const val PRO = "pro"
+    const val SETUP = "setup"
+    const val BABIES = "babies"
 
     /** The Pro route pattern; `trigger` is `settings` or an `auto_*` value. */
     const val PRO_PATTERN = "pro?trigger={trigger}"
@@ -41,7 +45,11 @@ object Routes {
 }
 
 @Composable
-fun AppNavHost(onScreen: (String) -> Unit = {}, showProPrompts: Boolean = true) {
+fun AppNavHost(
+    startDestination: String = Routes.TODAY,
+    onScreen: (String) -> Unit = {},
+    showProPrompts: Boolean = true,
+) {
     val navController = rememberNavController()
     DisposableEffect(navController) {
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
@@ -60,7 +68,7 @@ fun AppNavHost(onScreen: (String) -> Unit = {}, showProPrompts: Boolean = true) 
         title = when {
             topLevel != null -> stringResource(topLevel.label)
             route == Routes.SETTINGS -> stringResource(R.string.nav_settings)
-            else -> null // Pro brings its own top bar.
+            else -> null // Setup, Babies and Pro bring their own chrome (or none).
         },
         selected = topLevel,
         onSelect = { destination ->
@@ -75,7 +83,20 @@ fun AppNavHost(onScreen: (String) -> Unit = {}, showProPrompts: Boolean = true) 
         onBack = if (route == Routes.SETTINGS) ({ navController.popBackStack() }) else null,
         onOpenSettings = if (topLevel != null) ({ navController.navigate(Routes.SETTINGS) }) else null,
     ) { padding ->
-        NavHost(navController = navController, startDestination = Routes.TODAY) {
+        NavHost(navController = navController, startDestination = startDestination) {
+            composable(Routes.SETUP) {
+                SetupScreen(
+                    onDone = {
+                        navController.navigate(Routes.TODAY) { popUpTo(Routes.SETUP) { inclusive = true } }
+                    },
+                )
+            }
+            composable(Routes.BABIES) {
+                BabiesScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenPro = { navController.navigate(Routes.pro(TriggerParam.BABIES.wire)) },
+                )
+            }
             composable(Routes.TODAY) {
                 TodayScreen(padding)
                 // The Pro sheet appears here only at a rest point; the Today issue supplies the signals.
@@ -93,6 +114,7 @@ fun AppNavHost(onScreen: (String) -> Unit = {}, showProPrompts: Boolean = true) 
                 SettingsScreen(
                     contentPadding = padding,
                     onOpenPro = { navController.navigate(Routes.pro(TriggerParam.SETTINGS.wire)) },
+                    onOpenBabies = { navController.navigate(Routes.BABIES) },
                 )
             }
             composable(

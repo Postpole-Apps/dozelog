@@ -34,6 +34,15 @@ interface PromptStats {
     suspend fun daysWithEntries(): Int
 }
 
+/** What the Babies screen tells the coordinator. A seam so tests can count the calls. */
+interface BabyPromptHooks {
+    /** The active baby count changed. */
+    suspend fun onBabyCountChanged(old: Int, new: Int)
+
+    /** The free-limit sheet was shown. */
+    suspend fun onHardGateShown()
+}
+
 /** The prompt a screen should show now. */
 data class ActivePrompt(val trigger: ProTrigger, val screen: PromptScreen) {
     val surface: SurfaceParam get() = trigger.surface
@@ -70,7 +79,7 @@ class ProPromptCoordinator(
     private val telemetry: Telemetry,
     private val clock: Clock,
     private val scope: CoroutineScope,
-) {
+) : BabyPromptHooks {
     /** Session number in which the last rest point happened; 0 for none. */
     private val restPointSession = MutableStateFlow(0)
     private val active = MutableStateFlow<ActivePrompt?>(null)
@@ -140,7 +149,7 @@ class ProPromptCoordinator(
     }
 
     /** The active baby count changed. Only 1 to 2 fires; the card waits for the next session. */
-    suspend fun onBabyCountChanged(old: Int, new: Int) {
+    override suspend fun onBabyCountChanged(old: Int, new: Int) {
         if (!isFree()) return
         if (old == 1 && new == 2) fire(ProTrigger.SECOND_BABY_ADDED, PromptScreen.TODAY)
     }
@@ -153,7 +162,7 @@ class ProPromptCoordinator(
     }
 
     /** Called by every hard gate: no automatic prompt for the next 48 h. */
-    suspend fun onHardGateShown() {
+    override suspend fun onHardGateShown() {
         val now = clock.instant()
         store.update { it.copy(lastHardGate = now) }
     }

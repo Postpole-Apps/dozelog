@@ -53,6 +53,7 @@ class ProViewModel @Inject constructor(
 
         private val ARG_TRIGGERS = listOf(
             TriggerParam.SETTINGS,
+            TriggerParam.BABIES,
             TriggerParam.AUTO_ENTRIES_MILESTONE,
             TriggerParam.AUTO_TRENDS_WEEK_FULL,
             TriggerParam.AUTO_GROWTH_LOGGED,
