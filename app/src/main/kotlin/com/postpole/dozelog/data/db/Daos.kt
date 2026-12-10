@@ -64,6 +64,12 @@ interface LogEntryDao {
     @Query("SELECT COUNT(*) FROM log_entry WHERE deleted = 0")
     fun countAllActive(): Flow<Int>
 
+    @Query("SELECT amountMl FROM log_entry WHERE babyId = :babyId AND deleted = 0 AND type = 'BOTTLE' AND amountMl IS NOT NULL ORDER BY startAt DESC, id DESC LIMIT 1")
+    fun observeLastBottleMl(babyId: String): Flow<Double?>
+
+    @Query("SELECT COUNT(*) FROM log_entry WHERE babyId = :babyId AND deleted = 0")
+    fun observeCountForBaby(babyId: String): Flow<Int>
+
     @Query("SELECT startAt FROM log_entry WHERE babyId = :babyId AND deleted = 0 ORDER BY startAt")
     fun observeStartTimes(babyId: String): Flow<List<Long>>
 

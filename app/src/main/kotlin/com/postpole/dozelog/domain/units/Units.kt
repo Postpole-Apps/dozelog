@@ -17,7 +17,7 @@ const val OZ_PER_LB = 16
 const val FL_OZ_STEP = 0.5
 
 /** Stepper step for ml. */
-const val ML_STEP = 5.0
+const val ML_STEP = 10.0
 
 enum class VolumeUnit(val symbol: String, val mlPerUnit: Double, val step: Double) {
     ML("ml", 1.0, ML_STEP),

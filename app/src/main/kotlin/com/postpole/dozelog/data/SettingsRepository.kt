@@ -63,6 +63,13 @@ class SettingsRepository @Inject constructor(
 
     val adultConfirmed: Flow<Boolean> = dataStore.data.map { it[ADULT_CONFIRMED] ?: false }
 
+    /** The baby Today shows. It may name an archived or deleted baby; callers fall back (see CurrentBabySource). */
+    val currentBabyId: Flow<String?> = dataStore.data.map { it[CURRENT_BABY_ID] }
+
+    suspend fun setCurrentBabyId(id: String) {
+        dataStore.edit { it[CURRENT_BABY_ID] = id }
+    }
+
     suspend fun setUnits(prefs: UnitPrefs) {
         dataStore.edit {
             it[VOLUME_UNIT] = prefs.volume.name
@@ -98,6 +105,7 @@ class SettingsRepository @Inject constructor(
         val VOLUME_UNIT = stringPreferencesKey("volume_unit")
         val WEIGHT_UNIT = stringPreferencesKey("weight_unit")
         val LENGTH_UNIT = stringPreferencesKey("length_unit")
+        val CURRENT_BABY_ID = stringPreferencesKey("current_baby_id")
         val SETUP_COMPLETE = booleanPreferencesKey("setup_complete")
         val ADULT_CONFIRMED = booleanPreferencesKey("adult_confirmed")
     }

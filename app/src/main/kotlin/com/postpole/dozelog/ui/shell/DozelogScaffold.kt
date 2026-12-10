@@ -67,6 +67,7 @@ fun DozelogScaffold(
     onOpenSettings: (() -> Unit)? = null,
     fab: (@Composable () -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
+    titleContent: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     // The slot reports whether it is LOADING or LOADED; hidden or collapsed it takes no space.
@@ -82,7 +83,7 @@ fun DozelogScaffold(
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxSize()) {
             if (title != null) {
-                DozelogTopBar(title = title, onBack = onBack, onOpenSettings = onOpenSettings)
+                DozelogTopBar(title = title, onBack = onBack, onOpenSettings = onOpenSettings, titleContent = titleContent)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 content(PaddingValues(bottom = bottomPadding))
@@ -125,7 +126,12 @@ fun DozelogScaffold(
 }
 
 @Composable
-private fun DozelogTopBar(title: String, onBack: (() -> Unit)?, onOpenSettings: (() -> Unit)?) {
+private fun DozelogTopBar(
+    title: String,
+    onBack: (() -> Unit)?,
+    onOpenSettings: (() -> Unit)?,
+    titleContent: (@Composable () -> Unit)?,
+) {
     Row(
         modifier = Modifier
             .statusBarsPadding()
@@ -144,14 +150,18 @@ private fun DozelogTopBar(title: String, onBack: (() -> Unit)?, onOpenSettings: 
             }
             Spacer(Modifier.width(8.dp))
         }
-        Text(
-            text = title,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (titleContent != null) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { titleContent() }
+        } else {
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (onOpenSettings != null) {
             IconButton(onClick = onOpenSettings, modifier = Modifier.size(Sizes.touchTargetMin)) {
                 Icon(

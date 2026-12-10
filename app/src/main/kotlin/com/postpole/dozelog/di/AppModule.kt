@@ -19,6 +19,9 @@ import com.postpole.dozelog.ads.ProPromptConfigSource
 import com.postpole.dozelog.ads.ProPromptCoordinator
 import com.postpole.dozelog.ads.ProPromptPolicy
 import com.postpole.dozelog.ads.ProPromptStore
+import com.postpole.dozelog.ads.PromptTriggers
+import com.postpole.dozelog.ui.today.MinuteTicker
+import com.postpole.dozelog.ui.today.TimeFormatProvider
 import com.postpole.dozelog.ads.PromptStats
 import com.postpole.dozelog.ads.RemoteAdsConfigSource
 import com.postpole.dozelog.ads.RemoteProPromptConfigSource
@@ -180,6 +183,16 @@ object AppModule {
         clock = clock,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
+
+    @Provides
+    fun providePromptTriggers(coordinator: ProPromptCoordinator): PromptTriggers = coordinator
+
+    @Provides
+    fun provideTimeFormatProvider(@ApplicationContext context: Context): TimeFormatProvider =
+        TimeFormatProvider { android.text.format.DateFormat.is24HourFormat(context) }
+
+    @Provides
+    fun provideMinuteTicker(clock: Clock): MinuteTicker = MinuteTicker.system(clock)
 
     @Provides
     @Singleton

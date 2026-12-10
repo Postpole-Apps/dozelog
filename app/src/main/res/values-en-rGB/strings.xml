@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup_headline">Log feeds, sleep, nappies and growth.</string>
+    <string name="chip_last_diaper">Last nappy</string>
+    <string name="total_diapers">Nappies</string>
+    <string name="cd_today_summary">Today so far: %1$s feeds, %2$s from bottles, %3$s of sleep, %4$s nappies</string>
+    <string name="tile_diaper">Nappy</string>
+    <string name="sheet_diaper">Nappy</string>
+    <string name="entry_type_diaper">Nappy</string>
 </resources>

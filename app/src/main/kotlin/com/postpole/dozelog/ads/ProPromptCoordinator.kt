@@ -39,6 +39,13 @@ data class ActivePrompt(val trigger: ProTrigger, val screen: PromptScreen) {
     val surface: SurfaceParam get() = trigger.surface
 }
 
+/** The two save triggers a quick-log screen calls; a seam so UI tests can record them. */
+interface PromptTriggers {
+    suspend fun onEntrySaved()
+
+    suspend fun onGrowthSaved(returnScreen: PromptScreen)
+}
+
 /** How the user dismissed a prompt. Maps one to one onto the `method` event param. */
 enum class DismissMethod(val param: MethodParam) {
     CLOSE(MethodParam.CLOSE),
@@ -70,7 +77,7 @@ class ProPromptCoordinator(
     private val telemetry: Telemetry,
     private val clock: Clock,
     private val scope: CoroutineScope,
-) {
+) : PromptTriggers {
     /** Session number in which the last rest point happened; 0 for none. */
     private val restPointSession = MutableStateFlow(0)
     private val active = MutableStateFlow<ActivePrompt?>(null)
@@ -122,7 +129,7 @@ class ProPromptCoordinator(
     // Triggers
 
     /** After an entry is saved or a timer finished and the user is back on a main screen. */
-    suspend fun onEntrySaved() {
+    override suspend fun onEntrySaved() {
         markRestPoint()
         if (!isFree()) return
         val count = stats.activeEntryCount()
@@ -131,7 +138,7 @@ class ProPromptCoordinator(
     }
 
     /** After a growth entry is saved; [returnScreen] is the main screen the save returns to. */
-    suspend fun onGrowthSaved(returnScreen: PromptScreen) {
+    override suspend fun onGrowthSaved(returnScreen: PromptScreen) {
         markRestPoint()
         if (!isFree()) return
         if (stats.daysWithEntries() >= configSource.config.value.growthMinDays) {
