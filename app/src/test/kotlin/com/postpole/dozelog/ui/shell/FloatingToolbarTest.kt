@@ -1,5 +1,7 @@
 package com.postpole.dozelog.ui.shell
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -24,6 +26,7 @@ import android.content.Context
 import com.postpole.dozelog.R
 import com.postpole.dozelog.ui.AppNavHost
 import com.postpole.dozelog.ui.Routes
+import com.postpole.dozelog.ui.common.EmptyState
 import com.postpole.dozelog.ui.theme.DozelogTheme
 import org.junit.Rule
 import org.junit.Test
@@ -61,7 +64,7 @@ class FloatingToolbarTest {
 
     @Test
     fun clickingHistorySelectsItAndShowsItsEmptyState() {
-        rule.setContent { DozelogTheme(darkTheme = false) { AppNavHost(startDestination = Routes.TODAY, showProPrompts = false) } }
+        rule.setContent { DozelogTheme(darkTheme = false) { AppNavHost(startDestination = Routes.TODAY, showProPrompts = false, today = { padding, _ -> EmptyState(Icons.Outlined.Today, context.getString(R.string.today_empty_title), context.getString(R.string.today_empty_body), contentPadding = padding) }, todayTitle = null) } }
         rule.onNodeWithText(context.getString(R.string.today_empty_title)).assertExists()
         rule.onNodeWithContentDescription("History").performClick()
         rule.waitForIdle()

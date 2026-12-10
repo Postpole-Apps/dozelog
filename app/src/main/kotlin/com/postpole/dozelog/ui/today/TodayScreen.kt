@@ -1,20 +1,256 @@
 package com.postpole.dozelog.ui.today
 
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Today
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.R
-import com.postpole.dozelog.ui.common.EmptyState
+import com.postpole.dozelog.ads.PromptScreen
+import com.postpole.dozelog.ads.ScreenSignals
+import com.postpole.dozelog.telemetry.TriggerParam
+import com.postpole.dozelog.ui.pro.ProPromptCardSlot
+import com.postpole.dozelog.ui.pro.ProPromptSheetHost
+import com.postpole.dozelog.ui.quicklog.BottleSheet
+import com.postpole.dozelog.ui.quicklog.DiaperSheet
+import com.postpole.dozelog.ui.quicklog.GrowthEntrySheet
+import com.postpole.dozelog.ui.quicklog.NoteSheet
+import com.postpole.dozelog.ui.quicklog.SolidsSheet
+import com.postpole.dozelog.ui.theme.Sizes
+import com.postpole.dozelog.ui.theme.Spacing
+import kotlinx.coroutines.launch
+import java.util.Locale
 
-/** Stub: the Today issue replaces this. */
+/**
+ * Where the automatic Pro prompts show on Today. They are composed only at the rest point (see
+ * [TodayScreen]), so a collected `promptFor` always means "a save finished and everything is quiet".
+ */
+class TodayPromptSlots(
+    /** The inline card; sits below the totals card and above the Quick Log tiles. */
+    val card: @Composable (modifier: Modifier, signals: ScreenSignals) -> Unit,
+    /** Hosts the Pro sheet. */
+    val sheet: @Composable (signals: ScreenSignals) -> Unit,
+) {
+    companion object {
+        fun pro(onOpenPro: (TriggerParam) -> Unit) = TodayPromptSlots(
+            card = { modifier, signals -> ProPromptCardSlot(PromptScreen.TODAY, onOpenPro, modifier, signals) },
+            sheet = { signals -> ProPromptSheetHost(PromptScreen.TODAY, onOpenPro, signals = signals) },
+        )
+    }
+}
+
+/**
+ * Today: since chips, totals with the day timeline, the quick-log tiles and their sheets. No ads, no FAB,
+ * no banner. After a save it shows "<type> saved" with Undo; once the sheet is fully closed, the snackbar
+ * is gone and the keyboard is hidden, it hands over to the Pro prompt slots. Opening Today with no save
+ * in between never asks for a prompt.
+ */
 @Composable
-fun TodayScreen(contentPadding: PaddingValues = PaddingValues()) {
-    EmptyState(
-        icon = Icons.Outlined.Today,
-        title = stringResource(R.string.today_empty_title),
-        body = stringResource(R.string.today_empty_body),
-        contentPadding = contentPadding,
-    )
+fun TodayScreen(
+    contentPadding: PaddingValues,
+    onOpenPro: (TriggerParam) -> Unit,
+    showProPrompts: Boolean = true,
+    viewModel: TodayViewModel = hiltViewModel(),
+    slots: TodayPromptSlots = remember(onOpenPro) { TodayPromptSlots.pro(onOpenPro) },
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val resources = LocalContext.current.resources
+    val currentHaptic by rememberUpdatedState(haptic)
+
+    var sheet by rememberSaveable { mutableStateOf<QuickLog?>(null) }
+    var pendingSaves by remember { mutableIntStateOf(0) }
+    var savedThisVisit by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(false) }
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val snackbarVisible = pendingSaves > 0 || snackbar.currentSnackbarData != null
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                TodayEvent.SaveFailed -> pendingSaves = (pendingSaves - 1).coerceAtLeast(0)
+                is TodayEvent.Saved -> {
+                    savedThisVisit = true
+                    currentHaptic.performHapticFeedback(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackType.Confirm else HapticFeedbackType.LongPress,
+                    )
+                    val message = resources.getString(R.string.saved_format, resources.getString(event.type.labelRes))
+                    val undo = resources.getString(R.string.undo)
+                    scope.launch {
+                        snackbar.currentSnackbarData?.dismiss()
+                        try {
+                            val result = snackbar.showSnackbar(
+                                message = message,
+                                actionLabel = undo,
+                                withDismissAction = false,
+                                duration = SnackbarDuration.Short,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) viewModel.undo(event)
+                        } finally {
+                            pendingSaves = (pendingSaves - 1).coerceAtLeast(0)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The rest point: a save finished, the sheet is fully closed, the snackbar is gone, the keyboard is hidden.
+    // A new sheet turns it off again until the next save.
+    val sheetOpen = sheet != null
+    LaunchedEffect(sheetOpen, snackbarVisible, imeVisible, savedThisVisit) {
+        if (sheetOpen) {
+            armed = false
+        } else if (savedThisVisit && !snackbarVisible && !imeVisible) {
+            armed = true
+        }
+    }
+    val promptsLive = armed && showProPrompts
+    val signals = ScreenSignals(keyboardOpen = imeVisible, undoSnackbarVisible = snackbarVisible)
+
+    Box(Modifier.fillMaxSize()) {
+        if (state.loaded) {
+            TodayContent(
+                state = state,
+                contentPadding = contentPadding,
+                onTile = { sheet = it },
+                card = if (promptsLive) ({ slots.card(Modifier.padding(top = Spacing.s), signals) }) else null,
+            )
+        }
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = (contentPadding.calculateBottomPadding() - Sizes.fabGap / 2).coerceAtLeast(0.dp))
+                .padding(horizontal = Sizes.screenMargin),
+        )
+        if (promptsLive) slots.sheet(signals)
+
+        val env = remember(sheet) { viewModel.env() }
+        val onDismiss = { sheet = null }
+        val started = { pendingSaves += 1 }
+        when (sheet) {
+            null -> Unit
+            QuickLog.DIAPER -> DiaperSheet(env, onDismiss) { kind, start, note ->
+                started()
+                viewModel.saveDiaper(kind, start, note)
+            }
+            QuickLog.BOTTLE -> BottleSheet(env, state.units.volume, state.lastBottleMl, onDismiss) { content, ml, start, note ->
+                started()
+                viewModel.saveBottle(content, ml, start, note)
+            }
+            QuickLog.SOLIDS -> SolidsSheet(env, onDismiss) { food, amount, unit, start, note ->
+                started()
+                viewModel.saveSolids(food, amount, unit, start, note)
+            }
+            QuickLog.NOTE -> NoteSheet(env, onDismiss) { text, start ->
+                started()
+                viewModel.saveNote(text, start)
+            }
+            QuickLog.GROWTH -> GrowthEntrySheet(env, state.units, onDismiss) { date, weight, length, head, note ->
+                started()
+                viewModel.saveGrowth(date, weight, length, head, note)
+            }
+        }
+    }
+}
+
+/** The scrolling content. [card] is the Pro card slot, or null while prompts are not allowed. */
+@Composable
+fun TodayContent(
+    state: TodayState,
+    contentPadding: PaddingValues,
+    onTile: (QuickLog) -> Unit,
+    card: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val margin = Modifier.padding(horizontal = Sizes.screenMargin)
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = Spacing.s, bottom = contentPadding.calculateBottomPadding()),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s),
+    ) {
+        // The running timer cards go first; the timers issue fills this slot.
+        item(key = "chips") { SinceChipsRow(state.chips, margin) }
+        item(key = "totals") {
+            Column(Modifier.fillMaxWidth()) {
+                TotalsCard(state.totals, state.timeline, state.showTimeline, state.units.volume, margin)
+                card?.invoke()
+            }
+        }
+        if (state.firstRun) {
+            item(key = "first-run") { FirstRunCard(margin) }
+        }
+        item(key = "quick-log-label") {
+            Text(
+                stringResource(R.string.quick_log_label).uppercase(Locale.getDefault()),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = margin.padding(top = Spacing.s),
+            )
+        }
+        item(key = "tiles") { QuickLogGrid(QUICK_LOG_TILES, onTile, margin) }
+    }
+}
+
+@Composable
+private fun FirstRunCard(modifier: Modifier) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(Sizes.cardPadding),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.xs),
+    ) {
+        Text(stringResource(R.string.today_empty_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.today_empty_body), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            stringResource(R.string.privacy_line),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Spacing.s),
+        )
+        Text(
+            stringResource(R.string.disclaimer, stringResource(R.string.app_name)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }

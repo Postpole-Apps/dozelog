@@ -115,6 +115,12 @@ class EntryRepository @Inject constructor(
     /** True while any baby has a running or paused timer. */
     fun observeAnyRunning(): Flow<Boolean> = entries.observeAnyRunning()
 
+    /** The amount of this baby's most recent bottle, or null without one. */
+    fun lastBottleMl(babyId: String): Flow<Double?> = entries.observeLastBottleMl(babyId)
+
+    /** How many active entries this baby has, ever. */
+    fun countForBaby(babyId: String): Flow<Int> = entries.observeCountForBaby(babyId)
+
     fun countAllActive(): Flow<Int> = entries.countAllActive()
 
     /** Distinct local days (in [zone]) that have at least one entry, oldest first. */

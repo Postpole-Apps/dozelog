@@ -1,5 +1,6 @@
 package com.postpole.dozelog.ui
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -15,15 +16,14 @@ import com.postpole.dozelog.R
 import com.postpole.dozelog.ui.babies.BabiesScreen
 import com.postpole.dozelog.ui.growth.GrowthScreen
 import com.postpole.dozelog.ui.history.HistoryScreen
-import com.postpole.dozelog.ads.PromptScreen
 import com.postpole.dozelog.telemetry.TriggerParam
-import com.postpole.dozelog.ui.pro.ProPromptSheetHost
 import com.postpole.dozelog.ui.pro.ProScreen
 import com.postpole.dozelog.ui.pro.ProViewModel
 import com.postpole.dozelog.ui.settings.SettingsScreen
 import com.postpole.dozelog.ui.setup.SetupScreen
 import com.postpole.dozelog.ui.shell.DozelogScaffold
 import com.postpole.dozelog.ui.shell.TopLevelDestination
+import com.postpole.dozelog.ui.today.BabySwitcherHost
 import com.postpole.dozelog.ui.today.TodayScreen
 import com.postpole.dozelog.ui.trends.TrendsScreen
 
@@ -48,7 +48,16 @@ object Routes {
 }
 
 @Composable
-fun AppNavHost(startDestination: String, onScreen: (String) -> Unit = {}, showProPrompts: Boolean = true) {
+fun AppNavHost(
+    startDestination: String,
+    onScreen: (String) -> Unit = {},
+    showProPrompts: Boolean = true,
+    // Today's content and its top-bar baby switcher need Hilt; tests that only exercise the shell replace them.
+    today: @Composable (PaddingValues, (TriggerParam) -> Unit) -> Unit = { padding, onOpenPro ->
+        TodayScreen(padding, onOpenPro, showProPrompts)
+    },
+    todayTitle: (@Composable (onManageBabies: () -> Unit) -> Unit)? = { BabySwitcherHost(it) },
+) {
     val navController = rememberNavController()
     DisposableEffect(navController) {
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
@@ -81,6 +90,11 @@ fun AppNavHost(startDestination: String, onScreen: (String) -> Unit = {}, showPr
         },
         onBack = if (route == Routes.SETTINGS) ({ navController.popBackStack() }) else null,
         onOpenSettings = if (topLevel != null) ({ navController.navigate(Routes.SETTINGS) }) else null,
+        titleContent = if (route == Routes.TODAY && todayTitle != null) {
+            { todayTitle { navController.navigate(Routes.BABIES) } }
+        } else {
+            null
+        },
     ) { padding ->
         NavHost(navController = navController, startDestination = startDestination) {
             composable(Routes.SETUP) {
@@ -91,14 +105,8 @@ fun AppNavHost(startDestination: String, onScreen: (String) -> Unit = {}, showPr
                 )
             }
             composable(Routes.TODAY) {
-                TodayScreen(padding)
-                // The Pro sheet appears here only at a rest point; the Today issue supplies the signals.
-                if (showProPrompts) {
-                    ProPromptSheetHost(
-                        screen = PromptScreen.TODAY,
-                        onOpenPro = { navController.navigate(Routes.pro(it.wire)) },
-                    )
-                }
+                // Today hosts the Pro sheet and card itself, and only at its rest point.
+                today(padding) { navController.navigate(Routes.pro(it.wire)) }
             }
             composable(Routes.HISTORY) { HistoryScreen(padding) }
             composable(Routes.TRENDS) { TrendsScreen(padding) }
