@@ -6,7 +6,14 @@ import java.time.LocalDate
 /** Enums are stored by `name`; [LocalDate] as ISO `yyyy-MM-dd`. Unknown names read as null. */
 class Converters {
     @TypeConverter fun localDateToString(value: LocalDate?): String? = value?.toString()
-    @TypeConverter fun stringToLocalDate(value: String?): LocalDate? = value?.let(LocalDate::parse)
+    @TypeConverter fun stringToLocalDate(value: String?): LocalDate? = value?.let {
+        try {
+            LocalDate.parse(it)
+        } catch (_: java.time.format.DateTimeParseException) {
+            // Fixed message, no cause: the stored string must never end up in a crash report.
+            throw IllegalStateException("Stored date is not a valid ISO date")
+        }
+    }
 
     @TypeConverter fun entryTypeToString(value: EntryType?): String? = value?.name
     @TypeConverter fun stringToEntryType(value: String?): EntryType? = value?.let { enumOrNull<EntryType>(it) }

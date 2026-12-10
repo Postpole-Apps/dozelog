@@ -15,6 +15,9 @@ class SanitizedThrowable private constructor(
 
         fun of(original: Throwable): SanitizedThrowable = build(original, 0)
 
+        /** Used when sanitising itself failed. */
+        fun unknown(): SanitizedThrowable = SanitizedThrowable("unknown", null)
+
         private fun build(t: Throwable, depth: Int): SanitizedThrowable {
             val cause = t.cause?.takeIf { it !== t && depth < MAX_DEPTH }?.let { build(it, depth + 1) }
             return SanitizedThrowable(t.javaClass.name, cause).also { it.stackTrace = t.stackTrace }
