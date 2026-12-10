@@ -13,6 +13,7 @@ import com.postpole.dozelog.data.db.EntryType
 import com.postpole.dozelog.data.db.LogEntry
 import com.postpole.dozelog.telemetry.GuardedTelemetry
 import com.postpole.dozelog.telemetry.RecordingSink
+import com.postpole.dozelog.ui.timer.TimerSavedBus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -73,6 +74,8 @@ class TodayHarness(
         currentBaby = CurrentBabySource(env.babies, settings),
         entries = env.entries,
         growth = env.growthRepo,
+        timers = env.timerRepo(GuardedTelemetry(sink, debug = true), zone),
+        timerSaved = TimerSavedBus(),
         settings = settings,
         telemetry = GuardedTelemetry(sink, debug = true),
         triggers = triggers,

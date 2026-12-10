@@ -13,6 +13,9 @@ import com.postpole.dozelog.data.db.GrowthEntry
 import com.postpole.dozelog.data.db.LogEntry
 import com.postpole.dozelog.data.db.Side
 import com.postpole.dozelog.data.id.DeviceIdProvider
+import com.postpole.dozelog.telemetry.NoOpTelemetry
+import com.postpole.dozelog.telemetry.Telemetry
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,6 +91,12 @@ class DbEnv(dir: File, startMs: Long = T0) : AutoCloseable {
     val entries = EntryRepository(db.logEntryDao(), db.breastSegmentDao(), transactor, deviceIds, clock)
     val growthRepo = GrowthRepository(db.growthDao(), transactor, deviceIds, clock)
     val purge = PurgeJob(db.purgeDao(), transactor, settingsStore)
+
+    /** A timer repository over this database, reporting to [telemetry]. */
+    fun timerRepo(telemetry: Telemetry = NoOpTelemetry, zone: ZoneId = ZoneOffset.UTC, seed: Int = 1) =
+        TimerRepository(db.logEntryDao(), db.breastSegmentDao(), entries, settingsStore, telemetry, clock, zone, Random(seed))
+
+    val timers = timerRepo()
 
     override fun close() {
         db.close()

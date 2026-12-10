@@ -3,9 +3,11 @@ package com.postpole.dozelog.ui
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -19,6 +21,11 @@ import com.postpole.dozelog.ui.history.HistoryScreen
 import com.postpole.dozelog.telemetry.TriggerParam
 import com.postpole.dozelog.ui.pro.ProScreen
 import com.postpole.dozelog.ui.pro.ProViewModel
+import com.postpole.dozelog.domain.timer.TimerKind
+import com.postpole.dozelog.ui.timer.BreastTimerScreen
+import com.postpole.dozelog.ui.timer.PumpTimerScreen
+import com.postpole.dozelog.ui.timer.SleepTimerScreen
+import com.postpole.dozelog.ui.timer.TimerViewModel
 import com.postpole.dozelog.ui.settings.SettingsScreen
 import com.postpole.dozelog.ui.setup.SetupScreen
 import com.postpole.dozelog.ui.shell.DozelogScaffold
@@ -42,9 +49,38 @@ object Routes {
 
     fun pro(trigger: String) = "$PRO?trigger=$trigger"
 
+    /** The three timer screens. They have no toolbar, no ads and no Pro prompts. */
+    const val TIMER_BREAST = "timer/breast/{babyId}"
+    const val TIMER_PUMP = "timer/pump/{babyId}"
+    const val TIMER_SLEEP = "timer/sleep/{babyId}"
+    val TIMER_PATTERNS = setOf(TIMER_BREAST, TIMER_PUMP, TIMER_SLEEP)
+
+    fun timer(kind: TimerKind, babyId: String) = "timer/${kind.name.lowercase()}/$babyId"
+
     /** Setup until both flags are set; Today on every launch after that. */
     fun startDestination(setupComplete: Boolean, adultConfirmed: Boolean): String =
         if (setupComplete && adultConfirmed) TODAY else SETUP
+}
+
+/** A timer route: `babyId` from the path, and the timer `kind` as a default argument for the view model. */
+private fun NavGraphBuilder.timerDestination(
+    route: String,
+    kind: TimerKind,
+    navController: NavController,
+    content: @Composable (onBack: () -> Unit) -> Unit,
+) {
+    composable(
+        route,
+        arguments = listOf(
+            navArgument(TimerViewModel.ARG_BABY_ID) { type = NavType.StringType },
+            navArgument(TimerViewModel.ARG_KIND) {
+                type = NavType.StringType
+                defaultValue = kind.name
+            },
+        ),
+    ) {
+        content { navController.popBackStack() }
+    }
 }
 
 @Composable
@@ -53,12 +89,19 @@ fun AppNavHost(
     onScreen: (String) -> Unit = {},
     showProPrompts: Boolean = true,
     // Today's content and its top-bar baby switcher need Hilt; tests that only exercise the shell replace them.
-    today: @Composable (PaddingValues, (TriggerParam) -> Unit) -> Unit = { padding, onOpenPro ->
-        TodayScreen(padding, onOpenPro, showProPrompts)
-    },
+    today: (@Composable (PaddingValues, (TriggerParam) -> Unit) -> Unit)? = null,
     todayTitle: (@Composable (onManageBabies: () -> Unit) -> Unit)? = { BabySwitcherHost(it) },
+    // A timer screen to open once (a notification tap); onRouteOpened clears it.
+    openRoute: String? = null,
+    onRouteOpened: () -> Unit = {},
 ) {
     val navController = rememberNavController()
+    LaunchedEffect(openRoute) {
+        if (openRoute != null) {
+            if (startDestination == Routes.TODAY) navController.navigate(openRoute) { launchSingleTop = true }
+            onRouteOpened()
+        }
+    }
     DisposableEffect(navController) {
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
             destination.route?.let(onScreen)
@@ -106,8 +149,21 @@ fun AppNavHost(
             }
             composable(Routes.TODAY) {
                 // Today hosts the Pro sheet and card itself, and only at its rest point.
-                today(padding) { navController.navigate(Routes.pro(it.wire)) }
+                val onOpenPro = { trigger: TriggerParam -> navController.navigate(Routes.pro(trigger.wire)) }
+                if (today != null) {
+                    today(padding) { onOpenPro(it) }
+                } else {
+                    TodayScreen(
+                        padding,
+                        { onOpenPro(it) },
+                        showProPrompts,
+                        onOpenTimer = { kind, babyId -> navController.navigate(Routes.timer(kind, babyId)) },
+                    )
+                }
             }
+            timerDestination(Routes.TIMER_BREAST, TimerKind.BREAST, navController) { onBack -> BreastTimerScreen(onBack) }
+            timerDestination(Routes.TIMER_PUMP, TimerKind.PUMP, navController) { onBack -> PumpTimerScreen(onBack) }
+            timerDestination(Routes.TIMER_SLEEP, TimerKind.SLEEP, navController) { onBack -> SleepTimerScreen(onBack) }
             composable(Routes.HISTORY) { HistoryScreen(padding) }
             composable(Routes.TRENDS) { TrendsScreen(padding) }
             composable(Routes.GROWTH) { GrowthScreen(padding) }

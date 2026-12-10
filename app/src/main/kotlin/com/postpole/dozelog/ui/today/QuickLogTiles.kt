@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.LocalDrink
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Straighten
@@ -36,27 +39,42 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.postpole.dozelog.R
+import com.postpole.dozelog.domain.timer.TimerKind
 import com.postpole.dozelog.ui.theme.Sizes
 import com.postpole.dozelog.ui.theme.Spacing
 
-enum class QuickLog(val icon: ImageVector, val title: Int, val subtitle: Int) {
+enum class QuickLog(val icon: ImageVector, val title: Int, val subtitle: Int, val timer: TimerKind? = null) {
+    BREAST(Icons.Outlined.RadioButtonChecked, R.string.tile_breastfeed, R.string.tile_breastfeed_sub, TimerKind.BREAST),
     BOTTLE(Icons.Outlined.LocalDrink, R.string.tile_bottle, R.string.tile_bottle_sub),
+    PUMP(Icons.Outlined.Compress, R.string.tile_pump, R.string.tile_pump_sub, TimerKind.PUMP),
+    SLEEP(Icons.Outlined.Bedtime, R.string.tile_sleep, R.string.tile_sleep_sub, TimerKind.SLEEP),
     DIAPER(Icons.Outlined.WaterDrop, R.string.tile_diaper, R.string.tile_diaper_sub),
     SOLIDS(Icons.Outlined.Restaurant, R.string.tile_solids, R.string.tile_solids_sub),
     NOTE(Icons.Outlined.EditNote, R.string.tile_note, R.string.tile_note_sub),
     GROWTH(Icons.Outlined.Straighten, R.string.tile_growth, R.string.tile_growth_sub),
 }
 
-/** The tiles in grid order. The timers issue inserts Breastfeed, Pump and Sleep to make the final order. */
-val QUICK_LOG_TILES = listOf(QuickLog.BOTTLE, QuickLog.DIAPER, QuickLog.SOLIDS, QuickLog.NOTE, QuickLog.GROWTH)
+/** The tiles in grid order: Breastfeed · Bottle · Pump · Sleep · Diaper · Solids · Note · Growth. */
+val QUICK_LOG_TILES = listOf(
+    QuickLog.BREAST, QuickLog.BOTTLE, QuickLog.PUMP, QuickLog.SLEEP,
+    QuickLog.DIAPER, QuickLog.SOLIDS, QuickLog.NOTE, QuickLog.GROWTH,
+)
 
-/** A 2-column grid with 8 dp gaps. Each tile is one button and grows with the font. */
+/**
+ * A 2-column grid with 8 dp gaps. Each tile is one button and grows with the font. A tile in [running] has a
+ * running timer: it turns `primaryContainer` and its subtitle shows the elapsed text.
+ */
 @Composable
-fun QuickLogGrid(tiles: List<QuickLog>, onTile: (QuickLog) -> Unit, modifier: Modifier = Modifier) {
+fun QuickLogGrid(
+    tiles: List<QuickLog>,
+    onTile: (QuickLog) -> Unit,
+    modifier: Modifier = Modifier,
+    running: Map<QuickLog, String> = emptyMap(),
+) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         tiles.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                row.forEach { tile -> QuickLogTile(tile, Modifier.weight(1f).fillMaxHeight()) { onTile(tile) } }
+                row.forEach { tile -> QuickLogTile(tile, running[tile], Modifier.weight(1f).fillMaxHeight()) { onTile(tile) } }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
@@ -64,19 +82,27 @@ fun QuickLogGrid(tiles: List<QuickLog>, onTile: (QuickLog) -> Unit, modifier: Mo
 }
 
 @Composable
-private fun QuickLogTile(tile: QuickLog, modifier: Modifier, onClick: () -> Unit) {
+private fun QuickLogTile(tile: QuickLog, runningElapsed: String?, modifier: Modifier, onClick: () -> Unit) {
+    val isRunning = runningElapsed != null
     Surface(
         onClick = onClick,
         modifier = modifier.heightIn(min = Sizes.quickTileMinHeight).semantics { role = Role.Button },
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (isRunning) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(Modifier.padding(Spacing.m), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
+                Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(tile.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                Icon(
+                    tile.icon,
+                    contentDescription = null,
+                    tint = if (isRunning) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                )
             }
             Column(Modifier.padding(start = Spacing.m)) {
                 Text(
@@ -86,9 +112,9 @@ private fun QuickLogTile(tile: QuickLog, modifier: Modifier, onClick: () -> Unit
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    stringResource(tile.subtitle),
+                    if (runningElapsed != null) stringResource(R.string.tile_running, runningElapsed) else stringResource(tile.subtitle),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isRunning) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

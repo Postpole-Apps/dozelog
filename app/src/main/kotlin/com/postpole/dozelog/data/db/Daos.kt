@@ -57,6 +57,10 @@ interface LogEntryDao {
     @Query("SELECT * FROM log_entry WHERE babyId = :babyId AND deleted = 0 AND endAt IS NULL ORDER BY startAt DESC, id DESC")
     fun running(babyId: String): Flow<List<LogEntry>>
 
+    /** Every baby's running (or paused) timers, oldest first. Query only: no schema change. */
+    @Query("SELECT * FROM log_entry WHERE deleted = 0 AND endAt IS NULL ORDER BY startAt, id")
+    fun runningAll(): Flow<List<LogEntry>>
+
     /** True while any baby has a running (or paused) timer. Query only: no schema change. */
     @Query("SELECT EXISTS(SELECT 1 FROM log_entry WHERE endAt IS NULL AND deleted = 0)")
     fun observeAnyRunning(): Flow<Boolean>
@@ -111,6 +115,14 @@ interface BreastSegmentDao {
     /** Segments of the entries that [LogEntryDao.observeOverlapping] returns for the same arguments. */
     @Query("SELECT s.* FROM breast_segment s JOIN log_entry e ON e.id = s.entryId WHERE e.babyId = :babyId AND e.deleted = 0 AND s.deleted = 0 AND ((e.startAt >= :from AND e.startAt < :to) OR (e.startAt < :from AND e.endAt > :from)) ORDER BY s.startAt, s.id")
     fun observeOverlapping(babyId: String, from: Long, to: Long): Flow<List<BreastSegment>>
+
+    /** The live segments of one entry, oldest first. Query only: no schema change. */
+    @Query("SELECT * FROM breast_segment WHERE entryId = :entryId AND deleted = 0 ORDER BY startAt, id")
+    suspend fun forEntry(entryId: String): List<BreastSegment>
+
+    /** The live segments of every running (or paused) timer. Query only: no schema change. */
+    @Query("SELECT s.* FROM breast_segment s JOIN log_entry e ON e.id = s.entryId WHERE e.endAt IS NULL AND e.deleted = 0 AND s.deleted = 0 ORDER BY s.startAt, s.id")
+    fun forRunning(): Flow<List<BreastSegment>>
 
     @Query("UPDATE breast_segment SET deleted = 1, updatedAt = :updatedAt, deviceId = :deviceId WHERE entryId = :entryId AND deleted = 0")
     suspend fun softDeleteForEntry(entryId: String, updatedAt: Long, deviceId: String)

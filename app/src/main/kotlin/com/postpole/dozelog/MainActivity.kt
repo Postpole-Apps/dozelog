@@ -1,5 +1,6 @@
 package com.postpole.dozelog
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,8 +19,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.ads.ConsentManager
 import com.postpole.dozelog.data.ThemeMode
 import com.postpole.dozelog.telemetry.Telemetry
+import com.postpole.dozelog.domain.timer.TimerKind
 import com.postpole.dozelog.ui.AppNavHost
 import com.postpole.dozelog.ui.MainViewModel
+import com.postpole.dozelog.ui.Routes
 import com.postpole.dozelog.ui.theme.DozelogTheme
 import com.postpole.dozelog.update.InAppUpdate
 import dagger.hilt.android.AndroidEntryPoint
@@ -34,9 +37,13 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var update: InAppUpdate
 
+    /** A timer screen to open, from a notification tap. Cleared once the nav host has opened it. */
+    private val timerRoute = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) timerRoute.value = timerRouteFrom(intent)
         update = InAppUpdate(this, onError = telemetry::recordNonFatal)
         if (savedInstanceState == null) update.check()
         setContent {
@@ -51,7 +58,14 @@ class MainActivity : ComponentActivity() {
             DozelogTheme(darkTheme = dark, dynamicColor = theme.dynamicColor) {
                 // Blank for the instant it takes to read the two setup flags.
                 val start by viewModel.startRoute.collectAsStateWithLifecycle()
-                start?.let { AppNavHost(startDestination = it, onScreen = viewModel::onScreen) }
+                start?.let {
+                    AppNavHost(
+                        startDestination = it,
+                        onScreen = viewModel::onScreen,
+                        openRoute = timerRoute.value,
+                        onRouteOpened = { timerRoute.value = null },
+                    )
+                }
                 if (updateReady && !dismissed) {
                     AlertDialog(
                         onDismissRequest = { dismissed = true },
@@ -69,6 +83,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        timerRoute.value = timerRouteFrom(intent)
+    }
+
+    private fun timerRouteFrom(intent: Intent?): String? {
+        val kind = TimerKind.fromWire(intent?.getStringExtra(EXTRA_TIMER_KIND)) ?: return null
+        val babyId = intent?.getStringExtra(EXTRA_TIMER_BABY_ID) ?: return null
+        return Routes.timer(kind, babyId)
+    }
+
     override fun onResume() {
         super.onResume()
         // UMP consent runs on the first resume of each process; the SDK starts only after canRequestAds().
@@ -78,5 +104,10 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         update.release()
         super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_TIMER_KIND = "timer_kind"
+        const val EXTRA_TIMER_BABY_ID = "timer_baby_id"
     }
 }

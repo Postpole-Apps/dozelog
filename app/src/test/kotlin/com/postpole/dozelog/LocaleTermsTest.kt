@@ -65,10 +65,27 @@ class LocaleTermsTest {
         val defaults = read("values").orEmpty()
         val extra = nappyFolders.flatMap { folder ->
             read(folder).orEmpty().filter { (key, value) ->
-                value.contains("nappy", ignoreCase = true).not() && value.contains("nappies", ignoreCase = true).not() ||
-                    key !in defaults
+                key !in SPELLING_VARIANTS &&
+                    (value.contains("nappy", ignoreCase = true).not() && value.contains("nappies", ignoreCase = true).not() ||
+                        key !in defaults)
             }.keys.map { "$folder/$it" }
         }
         assertTrue("Keys that don't belong in a nappy folder: $extra", extra.isEmpty())
+    }
+
+    /** The other English spelling variants these folders carry: a sleep place is a cot or a pram, not a crib or stroller. */
+    @Test
+    fun sleepPlaceSpellingVariantsAreCotAndPram() {
+        nappyFolders.forEach { folder ->
+            val strings = read(folder).orEmpty()
+            assertTrue("$folder cot", strings["sleep_place_crib"] == "Cot")
+            assertTrue("$folder pram", strings["sleep_place_pram"] == "Pram")
+        }
+        val defaults = read("values").orEmpty()
+        assertTrue(defaults["sleep_place_crib"] == "Crib" && defaults["sleep_place_pram"] == "Stroller")
+    }
+
+    private companion object {
+        val SPELLING_VARIANTS = setOf("sleep_place_crib", "sleep_place_pram")
     }
 }
