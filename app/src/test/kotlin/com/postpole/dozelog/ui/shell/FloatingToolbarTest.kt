@@ -60,14 +60,16 @@ class FloatingToolbarTest {
     }
 
     @Test
-    fun clickingHistorySelectsItAndShowsItsEmptyState() {
-        rule.setContent { DozelogTheme(darkTheme = false) { AppNavHost(startDestination = Routes.TODAY, showProPrompts = false) } }
-        rule.onNodeWithText(context.getString(R.string.today_empty_title)).assertExists()
-        rule.onNodeWithContentDescription("History").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithContentDescription("History").assertIsSelected()
-        rule.onNodeWithContentDescription("Today").assertIsNotSelected()
+    fun clickingTrendsSelectsItAndShowsItsEmptyState() {
+        // Today is a Hilt screen now (its own tests build it by hand), so this shell test starts on History.
+        rule.setContent { DozelogTheme(darkTheme = false) { AppNavHost(startDestination = Routes.HISTORY, showProPrompts = false) } }
         rule.onNodeWithText(context.getString(R.string.history_empty_title)).assertExists()
+        rule.onNodeWithContentDescription("History").assertIsSelected()
+        rule.onNodeWithContentDescription("Trends").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Trends").assertIsSelected()
+        rule.onNodeWithContentDescription("History").assertIsNotSelected()
+        rule.onNodeWithText(context.getString(R.string.trends_empty_title)).assertExists()
     }
 
     @Test

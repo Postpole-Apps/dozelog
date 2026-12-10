@@ -109,6 +109,17 @@ class EntryRepository @Inject constructor(
     /** Most recent completed BREAST or BOTTLE entry. */
     fun latestFeed(babyId: String): Flow<LogEntry?> = entries.latestFeed(babyId)
 
+    fun latestDiaper(babyId: String): Flow<LogEntry?> = entries.latestDiaper(babyId)
+
+    /** The completed sleep that ended last. */
+    fun latestSleep(babyId: String): Flow<LogEntry?> = entries.latestSleep(babyId)
+
+    /** The baby's most recent bottle that has an amount. */
+    fun latestBottle(babyId: String): Flow<LogEntry?> = entries.latestBottle(babyId)
+
+    /** Active entries of one baby, running timers included. */
+    fun countForBaby(babyId: String): Flow<Int> = entries.countForBaby(babyId)
+
     /** Running timers (`endAt == null`), newest first. */
     fun running(babyId: String): Flow<List<LogEntry>> = entries.running(babyId)
 

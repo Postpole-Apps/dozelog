@@ -30,6 +30,11 @@ import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.billing.PlayBillingGateway
 import com.postpole.dozelog.data.AppDatabase
 import com.postpole.dozelog.data.EntryRepository
+import com.postpole.dozelog.data.GrowthRepository
+import com.postpole.dozelog.ui.quicklog.CoordinatorQuickLogHooks
+import com.postpole.dozelog.ui.quicklog.QuickLogSaver
+import com.postpole.dozelog.ui.today.ClockMinuteTicker
+import com.postpole.dozelog.ui.today.MinuteTicker
 import com.postpole.dozelog.data.db.BabyDao
 import com.postpole.dozelog.data.db.BreastSegmentDao
 import com.postpole.dozelog.data.db.GrowthDao
@@ -180,6 +185,20 @@ object AppModule {
         clock = clock,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
+
+    @Provides
+    fun provideMinuteTicker(clock: Clock): MinuteTicker = ClockMinuteTicker(clock)
+
+    @Provides
+    fun provideQuickLogSaver(
+        entries: EntryRepository,
+        growth: GrowthRepository,
+        telemetry: Telemetry,
+        coordinator: ProPromptCoordinator,
+        clock: Clock,
+        zone: ZoneId,
+        random: Random,
+    ): QuickLogSaver = QuickLogSaver(entries, growth, telemetry, CoordinatorQuickLogHooks(coordinator), clock, zone, random)
 
     @Provides
     @Singleton

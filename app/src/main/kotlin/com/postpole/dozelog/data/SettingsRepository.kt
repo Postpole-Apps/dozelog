@@ -63,6 +63,13 @@ class SettingsRepository @Inject constructor(
 
     val adultConfirmed: Flow<Boolean> = dataStore.data.map { it[ADULT_CONFIRMED] ?: false }
 
+    /** The baby Today shows, or null until one is picked. Callers fall back to the first active baby. */
+    val currentBabyId: Flow<String?> = dataStore.data.map { it[CURRENT_BABY_ID] }
+
+    suspend fun setCurrentBabyId(id: String) {
+        dataStore.edit { it[CURRENT_BABY_ID] = id }
+    }
+
     suspend fun setUnits(prefs: UnitPrefs) {
         dataStore.edit {
             it[VOLUME_UNIT] = prefs.volume.name
@@ -100,5 +107,6 @@ class SettingsRepository @Inject constructor(
         val LENGTH_UNIT = stringPreferencesKey("length_unit")
         val SETUP_COMPLETE = booleanPreferencesKey("setup_complete")
         val ADULT_CONFIRMED = booleanPreferencesKey("adult_confirmed")
+        val CURRENT_BABY_ID = stringPreferencesKey("current_baby_id")
     }
 }

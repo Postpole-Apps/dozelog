@@ -15,9 +15,7 @@ import com.postpole.dozelog.R
 import com.postpole.dozelog.ui.babies.BabiesScreen
 import com.postpole.dozelog.ui.growth.GrowthScreen
 import com.postpole.dozelog.ui.history.HistoryScreen
-import com.postpole.dozelog.ads.PromptScreen
 import com.postpole.dozelog.telemetry.TriggerParam
-import com.postpole.dozelog.ui.pro.ProPromptSheetHost
 import com.postpole.dozelog.ui.pro.ProScreen
 import com.postpole.dozelog.ui.pro.ProViewModel
 import com.postpole.dozelog.ui.settings.SettingsScreen
@@ -65,6 +63,7 @@ fun AppNavHost(startDestination: String, onScreen: (String) -> Unit = {}, showPr
     // One scaffold around the NavHost so the floating toolbar never moves between destinations.
     DozelogScaffold(
         title = when {
+            topLevel == TopLevelDestination.Today -> null // Today has its own top bar.
             topLevel != null -> stringResource(topLevel.label)
             route == Routes.SETTINGS -> stringResource(R.string.nav_settings)
             else -> null // Pro brings its own top bar.
@@ -91,14 +90,15 @@ fun AppNavHost(startDestination: String, onScreen: (String) -> Unit = {}, showPr
                 )
             }
             composable(Routes.TODAY) {
-                TodayScreen(padding)
-                // The Pro sheet appears here only at a rest point; the Today issue supplies the signals.
-                if (showProPrompts) {
-                    ProPromptSheetHost(
-                        screen = PromptScreen.TODAY,
-                        onOpenPro = { navController.navigate(Routes.pro(it.wire)) },
-                    )
-                }
+                // Today draws its own top bar (the baby switcher) and hosts the Pro sheet and card,
+                // which it only asks for at a rest point after a save.
+                TodayScreen(
+                    contentPadding = padding,
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onOpenBabies = { navController.navigate(Routes.BABIES) },
+                    onOpenPro = { navController.navigate(Routes.pro(it.wire)) },
+                    showProPrompts = showProPrompts,
+                )
             }
             composable(Routes.HISTORY) { HistoryScreen(padding) }
             composable(Routes.TRENDS) { TrendsScreen(padding) }

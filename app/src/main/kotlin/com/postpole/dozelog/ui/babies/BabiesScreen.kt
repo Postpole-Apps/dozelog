@@ -229,7 +229,7 @@ private fun BabyRow(baby: Baby, today: LocalDate, onClick: () -> Unit) {
     }
 }
 
-private fun ageText(context: Context, age: AgeLabel): String {
+internal fun ageText(context: Context, age: AgeLabel): String {
     val plural = when (age.unit) {
         AgeUnit.DAYS -> R.plurals.age_days
         AgeUnit.WEEKS -> R.plurals.age_weeks

@@ -57,6 +57,21 @@ interface LogEntryDao {
     @Query("SELECT * FROM log_entry WHERE babyId = :babyId AND deleted = 0 AND endAt IS NULL ORDER BY startAt DESC, id DESC")
     fun running(babyId: String): Flow<List<LogEntry>>
 
+    /** Most recent diaper of the baby. Query only: no schema change. */
+    @Query("SELECT * FROM log_entry WHERE babyId = :babyId AND deleted = 0 AND type = 'DIAPER' ORDER BY startAt DESC, id DESC LIMIT 1")
+    fun latestDiaper(babyId: String): Flow<LogEntry?>
+
+    /** The completed sleep that ended last. Query only: no schema change. */
+    @Query("SELECT * FROM log_entry WHERE babyId = :babyId AND deleted = 0 AND type = 'SLEEP' AND endAt IS NOT NULL ORDER BY endAt DESC, id DESC LIMIT 1")
+    fun latestSleep(babyId: String): Flow<LogEntry?>
+
+    /** The baby's most recent bottle with an amount. Query only: no schema change. */
+    @Query("SELECT * FROM log_entry WHERE babyId = :babyId AND deleted = 0 AND type = 'BOTTLE' AND amountMl IS NOT NULL ORDER BY startAt DESC, id DESC LIMIT 1")
+    fun latestBottle(babyId: String): Flow<LogEntry?>
+
+    @Query("SELECT COUNT(*) FROM log_entry WHERE babyId = :babyId AND deleted = 0")
+    fun countForBaby(babyId: String): Flow<Int>
+
     /** True while any baby has a running (or paused) timer. Query only: no schema change. */
     @Query("SELECT EXISTS(SELECT 1 FROM log_entry WHERE endAt IS NULL AND deleted = 0)")
     fun observeAnyRunning(): Flow<Boolean>
