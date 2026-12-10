@@ -17,6 +17,7 @@ import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.data.PurgeJob
 import com.postpole.dozelog.telemetry.AllowedEvent
 import com.postpole.dozelog.telemetry.Breadcrumb
+import com.postpole.dozelog.telemetry.FatalCrashSanitizer
 import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.timers.TimerNotifier
 import dagger.hilt.android.HiltAndroidApp
@@ -46,6 +47,8 @@ class DozelogApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // First, so fatal crashes are sanitised before Crashlytics' handler (already installed) sees them.
+        FatalCrashSanitizer.install()
         billing.start()
         adsConfig.start()
         adsController.start()
