@@ -51,6 +51,7 @@ import com.postpole.dozelog.ui.theme.Sizes
 fun SettingsScreen(
     contentPadding: PaddingValues,
     onOpenPro: () -> Unit,
+    onOpenBabies: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val isPro by viewModel.isPro.collectAsStateWithLifecycle()
@@ -69,6 +70,12 @@ fun SettingsScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState())) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_babies)) },
+                modifier = Modifier.heightIn(min = Sizes.listRowMin).clickable(onClick = onOpenBabies),
+            )
+            HorizontalDivider()
+
             SectionHeader(R.string.settings_section_appearance)
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_theme)) },

@@ -5,6 +5,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.postpole.dozelog.domain.units.LengthUnit
+import com.postpole.dozelog.domain.units.UnitPrefs
+import com.postpole.dozelog.domain.units.VolumeUnit
+import com.postpole.dozelog.domain.units.WeightUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.Currency
@@ -40,6 +44,41 @@ class SettingsRepository @Inject constructor(
         it[DEFAULT_CURRENCY] ?: defaultCurrencyFor(Locale.getDefault())
     }
 
+    val volumeUnit: Flow<VolumeUnit> = dataStore.data.map { prefs ->
+        prefs[VOLUME_UNIT]?.let { name -> VolumeUnit.entries.firstOrNull { it.name == name } }
+            ?: UnitPrefs.forLocale(Locale.getDefault()).volume
+    }
+
+    val weightUnit: Flow<WeightUnit> = dataStore.data.map { prefs ->
+        prefs[WEIGHT_UNIT]?.let { name -> WeightUnit.entries.firstOrNull { it.name == name } }
+            ?: UnitPrefs.forLocale(Locale.getDefault()).weight
+    }
+
+    val lengthUnit: Flow<LengthUnit> = dataStore.data.map { prefs ->
+        prefs[LENGTH_UNIT]?.let { name -> LengthUnit.entries.firstOrNull { it.name == name } }
+            ?: UnitPrefs.forLocale(Locale.getDefault()).length
+    }
+
+    val setupComplete: Flow<Boolean> = dataStore.data.map { it[SETUP_COMPLETE] ?: false }
+
+    val adultConfirmed: Flow<Boolean> = dataStore.data.map { it[ADULT_CONFIRMED] ?: false }
+
+    suspend fun setUnits(prefs: UnitPrefs) {
+        dataStore.edit {
+            it[VOLUME_UNIT] = prefs.volume.name
+            it[WEIGHT_UNIT] = prefs.weight.name
+            it[LENGTH_UNIT] = prefs.length.name
+        }
+    }
+
+    /** Both flags in one write, so the gate is never half open. */
+    suspend fun completeSetup() {
+        dataStore.edit {
+            it[ADULT_CONFIRMED] = true
+            it[SETUP_COMPLETE] = true
+        }
+    }
+
     suspend fun setDynamicColor(enabled: Boolean) {
         dataStore.edit { it[DYNAMIC_COLOR] = enabled }
     }
@@ -56,5 +95,10 @@ class SettingsRepository @Inject constructor(
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DEFAULT_CURRENCY = stringPreferencesKey("default_currency")
+        val VOLUME_UNIT = stringPreferencesKey("volume_unit")
+        val WEIGHT_UNIT = stringPreferencesKey("weight_unit")
+        val LENGTH_UNIT = stringPreferencesKey("length_unit")
+        val SETUP_COMPLETE = booleanPreferencesKey("setup_complete")
+        val ADULT_CONFIRMED = booleanPreferencesKey("adult_confirmed")
     }
 }

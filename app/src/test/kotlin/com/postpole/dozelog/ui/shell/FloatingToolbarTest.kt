@@ -23,6 +23,7 @@ import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import com.postpole.dozelog.R
 import com.postpole.dozelog.ui.AppNavHost
+import com.postpole.dozelog.ui.Routes
 import com.postpole.dozelog.ui.theme.DozelogTheme
 import org.junit.Rule
 import org.junit.Test
@@ -60,7 +61,7 @@ class FloatingToolbarTest {
 
     @Test
     fun clickingHistorySelectsItAndShowsItsEmptyState() {
-        rule.setContent { DozelogTheme(darkTheme = false) { AppNavHost(showProPrompts = false) } }
+        rule.setContent { DozelogTheme(darkTheme = false) { AppNavHost(startDestination = Routes.TODAY, showProPrompts = false) } }
         rule.onNodeWithText(context.getString(R.string.today_empty_title)).assertExists()
         rule.onNodeWithContentDescription("History").performClick()
         rule.waitForIdle()

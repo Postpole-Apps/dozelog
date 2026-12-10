@@ -5,7 +5,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -13,6 +12,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.postpole.dozelog.R
+import com.postpole.dozelog.ui.babies.BabiesScreen
 import com.postpole.dozelog.ui.growth.GrowthScreen
 import com.postpole.dozelog.ui.history.HistoryScreen
 import com.postpole.dozelog.ads.PromptScreen
@@ -21,6 +21,7 @@ import com.postpole.dozelog.ui.pro.ProPromptSheetHost
 import com.postpole.dozelog.ui.pro.ProScreen
 import com.postpole.dozelog.ui.pro.ProViewModel
 import com.postpole.dozelog.ui.settings.SettingsScreen
+import com.postpole.dozelog.ui.setup.SetupScreen
 import com.postpole.dozelog.ui.shell.DozelogScaffold
 import com.postpole.dozelog.ui.shell.TopLevelDestination
 import com.postpole.dozelog.ui.today.TodayScreen
@@ -33,15 +34,21 @@ object Routes {
     const val GROWTH = "growth"
     const val SETTINGS = "settings"
     const val PRO = "pro"
+    const val SETUP = "setup"
+    const val BABIES = "babies"
 
-    /** The Pro route pattern; `trigger` is `settings` or an `auto_*` value. */
+    /** The Pro route pattern; `trigger` is `settings`, `babies` or an `auto_*` value. */
     const val PRO_PATTERN = "pro?trigger={trigger}"
 
     fun pro(trigger: String) = "$PRO?trigger=$trigger"
+
+    /** Setup until both flags are set; Today on every launch after that. */
+    fun startDestination(setupComplete: Boolean, adultConfirmed: Boolean): String =
+        if (setupComplete && adultConfirmed) TODAY else SETUP
 }
 
 @Composable
-fun AppNavHost(onScreen: (String) -> Unit = {}, showProPrompts: Boolean = true) {
+fun AppNavHost(startDestination: String, onScreen: (String) -> Unit = {}, showProPrompts: Boolean = true) {
     val navController = rememberNavController()
     DisposableEffect(navController) {
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
@@ -66,7 +73,7 @@ fun AppNavHost(onScreen: (String) -> Unit = {}, showProPrompts: Boolean = true) 
         onSelect = { destination ->
             if (destination.route != route) {
                 navController.navigate(destination.route) {
-                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    popUpTo(Routes.TODAY) { saveState = true }
                     launchSingleTop = true
                     restoreState = true
                 }
@@ -75,7 +82,14 @@ fun AppNavHost(onScreen: (String) -> Unit = {}, showProPrompts: Boolean = true) 
         onBack = if (route == Routes.SETTINGS) ({ navController.popBackStack() }) else null,
         onOpenSettings = if (topLevel != null) ({ navController.navigate(Routes.SETTINGS) }) else null,
     ) { padding ->
-        NavHost(navController = navController, startDestination = Routes.TODAY) {
+        NavHost(navController = navController, startDestination = startDestination) {
+            composable(Routes.SETUP) {
+                SetupScreen(
+                    onDone = {
+                        navController.navigate(Routes.TODAY) { popUpTo(Routes.SETUP) { inclusive = true } }
+                    },
+                )
+            }
             composable(Routes.TODAY) {
                 TodayScreen(padding)
                 // The Pro sheet appears here only at a rest point; the Today issue supplies the signals.
@@ -93,6 +107,13 @@ fun AppNavHost(onScreen: (String) -> Unit = {}, showProPrompts: Boolean = true) 
                 SettingsScreen(
                     contentPadding = padding,
                     onOpenPro = { navController.navigate(Routes.pro(TriggerParam.SETTINGS.wire)) },
+                    onOpenBabies = { navController.navigate(Routes.BABIES) },
+                )
+            }
+            composable(Routes.BABIES) {
+                BabiesScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenPro = { navController.navigate(Routes.pro(TriggerParam.BABIES.wire)) },
                 )
             }
             composable(

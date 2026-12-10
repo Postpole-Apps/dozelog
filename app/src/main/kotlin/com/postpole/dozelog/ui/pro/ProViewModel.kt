@@ -24,7 +24,7 @@ class ProViewModel @Inject constructor(
     telemetry: Telemetry,
     savedState: SavedStateHandle,
 ) : ViewModel() {
-    /** Where the user came from: `settings` or one of the `auto_*` prompt triggers. */
+    /** Where the user came from: `settings`, `babies` (the free-limit sheet) or one of the `auto_*` prompt triggers. */
     val trigger: TriggerParam = triggerFromArg(savedState.get<String>(TRIGGER_ARG))
 
     init {
@@ -53,6 +53,7 @@ class ProViewModel @Inject constructor(
 
         private val ARG_TRIGGERS = listOf(
             TriggerParam.SETTINGS,
+            TriggerParam.BABIES,
             TriggerParam.AUTO_ENTRIES_MILESTONE,
             TriggerParam.AUTO_TRENDS_WEEK_FULL,
             TriggerParam.AUTO_GROWTH_LOGGED,

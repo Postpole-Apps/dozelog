@@ -10,6 +10,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
@@ -18,12 +20,17 @@ data class ThemeState(val mode: ThemeMode = ThemeMode.SYSTEM, val dynamicColor: 
 /** Activity-level state: theme for [com.postpole.dozelog.ui.theme.DozelogTheme] and screen-view logging. */
 @HiltViewModel
 class MainViewModel @Inject constructor(
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     private val telemetry: Telemetry,
 ) : ViewModel() {
 
     val theme: StateFlow<ThemeState> = combine(settings.themeMode, settings.dynamicColor, ::ThemeState)
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeState())
+
+    /** Read once at launch: `setup` until setup and the adult confirmation are both done, else `today`. Null while loading. */
+    val startRoute: StateFlow<String?> = flow {
+        emit(Routes.startDestination(settings.setupComplete.first(), settings.adultConfirmed.first()))
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** [route] is the nav route pattern (e.g. `entry/{id}`), never a concrete argument. Unknown routes log nothing. */
     fun onScreen(route: String) {
@@ -32,6 +39,8 @@ class MainViewModel @Inject constructor(
 
     companion object {
         private val SCREENS = mapOf(
+            Routes.SETUP to ScreenName.SETUP,
+            Routes.BABIES to ScreenName.BABIES,
             Routes.TODAY to ScreenName.TODAY,
             Routes.HISTORY to ScreenName.HISTORY,
             Routes.TRENDS to ScreenName.TRENDS,
