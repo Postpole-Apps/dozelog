@@ -82,6 +82,10 @@ object AppModule {
     @Provides
     fun provideZoneId(): ZoneId = ZoneId.systemDefault()
 
+    /** The device locale at the time it is asked for (Setup unit prefill). */
+    @Provides
+    fun provideLocale(): java.util.Locale = java.util.Locale.getDefault()
+
     /** For ids from `newId(clock, random)`. */
     @Provides
     @Singleton

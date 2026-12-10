@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!--
+    The four values-en-r* folders (GB, AU, NZ, IE) are English spellings of the few strings that
+    say "diaper", not translations, so by design they hold only those keys. Lint would otherwise
+    report every other string as untranslated in "en". Review this ignore when a real translation is added.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="app_name">Dozelog</string>
     <string name="nav_today">Today</string>
     <string name="nav_history">History</string>
@@ -74,4 +79,56 @@
     <string name="update_ready_message">A new version has been downloaded. Restart to finish installing it.</string>
     <string name="update_restart">Restart</string>
     <string name="update_later">Later</string>
+    <string name="setup_headline">Log feeds, sleep, diapers and growth.</string>
+    <string name="setup_name_label">Baby\'s name or nickname (optional)</string>
+    <string name="default_baby_name">Baby</string>
+    <string name="setup_birth_label">Birth date (optional)</string>
+    <string name="setup_birth_hint">Only used to show age in exports.</string>
+    <string name="cd_pick_date">Pick a date</string>
+    <string name="setup_units_label">Units · prefilled from your phone</string>
+    <string name="unit_ml">ml</string>
+    <string name="unit_fl_oz_us">fl oz (US)</string>
+    <string name="unit_fl_oz_uk">fl oz (UK)</string>
+    <string name="unit_kg">kg</string>
+    <string name="unit_lb_oz">lb oz</string>
+    <string name="unit_cm">cm</string>
+    <string name="unit_in">in</string>
+    <string name="setup_time_format">Time format follows your phone (%1$s).</string>
+    <string name="time_24h">24-hour</string>
+    <string name="time_12h">12-hour</string>
+    <string name="setup_adult_confirm">I\'m 18 or older and I look after this baby.</string>
+    <string name="setup_adult_hint">This app is for parents and caregivers.</string>
+    <string name="setup_start">Start logging</string>
+    <string name="setup_start_disabled_state">Confirm you\'re 18 or older to continue</string>
+    <string name="settings_babies">Babies</string>
+    <string name="babies_title">Babies</string>
+    <string name="babies_add">Add baby</string>
+    <string name="babies_archived">Archived</string>
+    <string name="babies_archive">Archive this baby</string>
+    <string name="babies_delete">Delete baby</string>
+    <string name="babies_delete_title">Delete this baby?</string>
+    <string name="babies_delete_body">This removes %1$s and all of their entries from this phone.</string>
+    <string name="babies_delete_type_hint">Type %1$s to confirm</string>
+    <string name="babies_deleted">%1$s deleted</string>
+    <string name="undo">Undo</string>
+    <string name="cd_color_tag">%1$s colour tag</string>
+    <string name="tag_sage">Sage</string>
+    <string name="tag_clay">Clay</string>
+    <string name="tag_slate">Slate</string>
+    <string name="tag_sand">Sand</string>
+    <string name="tag_heather">Heather</string>
+    <string name="tag_moss">Moss</string>
+    <string name="free_limit_babies_title">Two active babies on the free plan</string>
+    <string name="free_limit_babies_body">Archive a baby to add another, or get Pro for any number of active babies. Archived babies keep all their entries.</string>
+    <string name="free_limit_archive">Archive a baby</string>
+    <string name="free_limit_archive_pick">Choose a baby to archive</string>
+    <string name="ok">OK</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="archive">Archive</string>
+    <string name="selected">Selected</string>
+    <plurals name="age_days"><item quantity="one">%d day</item><item quantity="other">%d days</item></plurals>
+    <plurals name="age_weeks"><item quantity="one">%d wk</item><item quantity="other">%d wk</item></plurals>
+    <plurals name="age_months"><item quantity="one">%d mo</item><item quantity="other">%d mo</item></plurals>
+    <plurals name="age_years"><item quantity="one">%d yr</item><item quantity="other">%d yr</item></plurals>
 </resources>
