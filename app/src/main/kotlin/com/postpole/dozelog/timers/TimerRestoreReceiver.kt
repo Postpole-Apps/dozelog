@@ -7,7 +7,6 @@ import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
@@ -24,17 +23,21 @@ class TimerRestoreHandler @Inject constructor(private val notifier: TimerNotifie
 /** `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`. Not exported: only the system sends these. */
 class TimerRestoreReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val handler = EntryPointAccessors.fromApplication(context.applicationContext, TimerReceiverEntryPoint::class.java).restoreHandler()
-        val action = intent.action
         val pending = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
-            try {
-                withTimeout(TimerActionReceiver.GO_ASYNC_BOUND_MS) { handler.handle(action) }
-            } catch (_: TimeoutCancellationException) {
-                // The notifier also re-posts as soon as the app process starts.
-            } finally {
-                pending.finish()
+        try {
+            val handler = EntryPointAccessors.fromApplication(context.applicationContext, TimerReceiverEntryPoint::class.java).restoreHandler()
+            val action = intent.action
+            CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                try {
+                    withTimeout(TimerActionReceiver.GO_ASYNC_BOUND_MS) { handler.handle(action) }
+                } catch (_: Exception) {
+                    // Timeout or anything uncaught: the notifier also re-posts as soon as the app process starts.
+                } finally {
+                    pending?.finish()
+                }
             }
+        } catch (_: Exception) {
+            pending?.finish()
         }
     }
 }
