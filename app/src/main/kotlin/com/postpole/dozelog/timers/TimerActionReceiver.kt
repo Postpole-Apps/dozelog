@@ -8,6 +8,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,7 +20,8 @@ import javax.inject.Singleton
 
 /**
  * What a notification button does. Kept apart from the receiver so it runs without Android's broadcast
- * machinery. An entry that was deleted elsewhere is a no-op that also clears its notification.
+ * machinery. An entry that was deleted elsewhere, already stopped, or whose baby is deleted or archived is a
+ * no-op that writes nothing and clears its notification. It never throws.
  */
 @Singleton
 class TimerActionHandler @Inject constructor(
@@ -27,11 +29,24 @@ class TimerActionHandler @Inject constructor(
     private val notifier: TimerNotifier,
 ) {
     suspend fun handle(action: String?, entryId: String?) {
+        try {
+            handleUnsafe(action, entryId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            notifier.report(e)
+        }
+    }
+
+    private suspend fun handleUnsafe(action: String?, entryId: String?) {
         if (entryId == null) return
-        if (timers.snapshot(entryId) == null) {
+        val snapshot = timers.snapshot(entryId)
+        if (snapshot == null) {
+            // A stale or double-tapped action: nothing runs any more, so nothing is written.
             notifier.cancel(entryId)
             return
         }
+        if (notifier.closeIfOrphaned(snapshot)) return
         when (action) {
             TimerActionReceiver.ACTION_SWITCH -> timers.switchSide(entryId)
             TimerActionReceiver.ACTION_TOGGLE_PAUSE -> timers.togglePause(entryId)
@@ -56,24 +71,16 @@ interface TimerReceiverEntryPoint {
     fun actionHandler(): TimerActionHandler
 
     fun restoreHandler(): TimerRestoreHandler
+
+    fun notifier(): TimerNotifier
 }
 
 /** Notification buttons: Switch side, Pause/Resume and Stop & save. Not exported; the intents are explicit and immutable. */
 class TimerActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val handler = EntryPointAccessors.fromApplication(context.applicationContext, TimerReceiverEntryPoint::class.java).actionHandler()
         val action = intent.action
         val entryId = intent.getStringExtra(EXTRA_ENTRY_ID)
-        val pending = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
-            try {
-                withTimeout(GO_ASYNC_BOUND_MS) { handler.handle(action, entryId) }
-            } catch (_: TimeoutCancellationException) {
-                // The broadcast must finish inside its window; the next timer write re-posts the notification.
-            } finally {
-                pending.finish()
-            }
-        }
+        runGuarded(context) { it.actionHandler().handle(action, entryId) }
     }
 
     companion object {
@@ -82,5 +89,47 @@ class TimerActionReceiver : BroadcastReceiver() {
         const val ACTION_STOP = "com.postpole.dozelog.timer.STOP_SAVE"
         const val EXTRA_ENTRY_ID = "entry_id"
         const val GO_ASYNC_BOUND_MS = 10_000L
+    }
+}
+
+/**
+ * Runs [block] off the main thread inside `goAsync`, bounded in time. Nothing escapes: a failure is reported
+ * as a sanitized non-fatal (when telemetry can be reached) and `finish()` always runs.
+ */
+internal fun BroadcastReceiver.runGuarded(context: Context, block: suspend (TimerReceiverEntryPoint) -> Unit) {
+    val entry = try {
+        EntryPointAccessors.fromApplication(context.applicationContext, TimerReceiverEntryPoint::class.java)
+    } catch (_: Exception) {
+        return
+    }
+    val pending = try {
+        goAsync()
+    } catch (_: Exception) {
+        null
+    }
+    CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+        try {
+            withTimeout(TimerActionReceiver.GO_ASYNC_BOUND_MS) { block(entry) }
+        } catch (_: TimeoutCancellationException) {
+            // The broadcast must finish inside its window; the next timer write re-posts the notification.
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            reportQuietly(entry, e)
+        } finally {
+            try {
+                pending?.finish()
+            } catch (_: Exception) {
+                // Already finished.
+            }
+        }
+    }
+}
+
+private fun reportQuietly(entry: TimerReceiverEntryPoint, t: Throwable) {
+    try {
+        entry.notifier().report(t)
+    } catch (_: Exception) {
+        // Nothing left to do.
     }
 }
