@@ -10,4 +10,6 @@
     <string name="sleep_place_crib">Cot</string>
     <string name="sleep_place_pram">Pram</string>
     <string name="trends_chart_diapers">Nappies per day</string>
+    <string name="settings_pdf_report_hint">Feeds, sleep, nappies and growth for a doctor visit</string>
+    <string name="report_col_diapers">Nappies</string>
 </resources>

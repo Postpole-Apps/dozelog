@@ -7,6 +7,10 @@ import com.postpole.dozelog.ads.ConsentManager
 import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.data.SettingsRepository
 import com.postpole.dozelog.data.ThemeMode
+import com.postpole.dozelog.telemetry.AllowedEvent
+import com.postpole.dozelog.telemetry.AllowedParam
+import com.postpole.dozelog.telemetry.LimitParam
+import com.postpole.dozelog.telemetry.Telemetry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -28,7 +32,13 @@ class SettingsViewModel @Inject constructor(
     private val billing: BillingRepository,
     private val settings: SettingsRepository,
     private val consent: ConsentManager,
+    private val telemetry: Telemetry,
 ) : ViewModel() {
+    /** A free user tapped "PDF report": count the hit (no baby data), the screen then opens the Pro sheet. */
+    fun onPdfLocked() {
+        telemetry.log(AllowedEvent.FREE_LIMIT_HIT, mapOf(AllowedParam.LIMIT to LimitParam.PDF))
+    }
+
     val isPro: StateFlow<Boolean> = billing.isPro
 
     /** True only when UMP says a privacy options entry point is required. */

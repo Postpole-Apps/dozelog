@@ -55,6 +55,7 @@ class ProViewModel @Inject constructor(
             TriggerParam.SETTINGS,
             TriggerParam.BABIES,
             TriggerParam.TRENDS_RANGE,
+            TriggerParam.PDF,
             TriggerParam.AUTO_ENTRIES_MILESTONE,
             TriggerParam.AUTO_TRENDS_WEEK_FULL,
             TriggerParam.AUTO_GROWTH_LOGGED,
