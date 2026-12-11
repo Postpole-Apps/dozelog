@@ -25,6 +25,8 @@ import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import com.postpole.dozelog.R
 import com.postpole.dozelog.ui.AppNavHost
+import com.postpole.dozelog.ui.history.HistoryContent
+import com.postpole.dozelog.ui.history.HistoryState
 import com.postpole.dozelog.ui.Routes
 import com.postpole.dozelog.ui.common.EmptyState
 import com.postpole.dozelog.ui.theme.DozelogTheme
@@ -64,7 +66,7 @@ class FloatingToolbarTest {
 
     @Test
     fun clickingHistorySelectsItAndShowsItsEmptyState() {
-        rule.setContent { DozelogTheme(darkTheme = false) { AppNavHost(startDestination = Routes.TODAY, showProPrompts = false, today = { padding, _ -> EmptyState(Icons.Outlined.Today, context.getString(R.string.today_empty_title), context.getString(R.string.today_empty_body), contentPadding = padding) }, todayTitle = null) } }
+        rule.setContent { DozelogTheme(darkTheme = false) { AppNavHost(startDestination = Routes.TODAY, showProPrompts = false, today = { padding, _ -> EmptyState(Icons.Outlined.Today, context.getString(R.string.today_empty_title), context.getString(R.string.today_empty_body), contentPadding = padding) }, todayTitle = null, history = { padding -> HistoryContent(HistoryState(loaded = true), padding, onOpen = {}, onDelete = {}) }) } }
         rule.onNodeWithText(context.getString(R.string.today_empty_title)).assertExists()
         rule.onNodeWithContentDescription("History").performClick()
         rule.waitForIdle()

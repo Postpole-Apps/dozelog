@@ -13,8 +13,12 @@ sealed interface StartTime {
     /** A clock time; the latest such time that is not after now (so 23:50 at 00:05 is yesterday). */
     data class Custom(val time: LocalTime) : StartTime
 
+    /** A clock time on a given [date]: the start of an entry being edited. Resolves to that exact moment. */
+    data class OnDate(val date: java.time.LocalDate, val time: LocalTime) : StartTime
+
     fun resolve(now: Instant, zone: ZoneId): Instant = when (this) {
         Now -> now
+        is OnDate -> date.atTime(time).atZone(zone).toInstant()
         is MinutesAgo -> now.minusSeconds(minutes * SECONDS_PER_MINUTE)
         is Custom -> {
             val today = now.atZone(zone).toLocalDate()

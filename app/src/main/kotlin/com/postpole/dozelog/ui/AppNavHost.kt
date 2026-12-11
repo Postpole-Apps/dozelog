@@ -91,6 +91,8 @@ fun AppNavHost(
     // Today's content and its top-bar baby switcher need Hilt; tests that only exercise the shell replace them.
     today: (@Composable (PaddingValues, (TriggerParam) -> Unit) -> Unit)? = null,
     todayTitle: (@Composable (onManageBabies: () -> Unit) -> Unit)? = { BabySwitcherHost(it) },
+    // History needs Hilt too; shell tests replace it.
+    history: (@Composable (PaddingValues) -> Unit)? = null,
     // A timer screen to open once (a notification tap); onRouteOpened clears it.
     openRoute: String? = null,
     onRouteOpened: () -> Unit = {},
@@ -164,7 +166,9 @@ fun AppNavHost(
             timerDestination(Routes.TIMER_BREAST, TimerKind.BREAST, navController) { onBack -> BreastTimerScreen(onBack) }
             timerDestination(Routes.TIMER_PUMP, TimerKind.PUMP, navController) { onBack -> PumpTimerScreen(onBack) }
             timerDestination(Routes.TIMER_SLEEP, TimerKind.SLEEP, navController) { onBack -> SleepTimerScreen(onBack) }
-            composable(Routes.HISTORY) { HistoryScreen(padding) }
+            composable(Routes.HISTORY) {
+                if (history != null) history(padding) else HistoryScreen(padding, onManageBabies = { navController.navigate(Routes.BABIES) })
+            }
             composable(Routes.TRENDS) { TrendsScreen(padding) }
             composable(Routes.GROWTH) { GrowthScreen(padding) }
             composable(Routes.SETTINGS) {

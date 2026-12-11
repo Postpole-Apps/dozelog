@@ -34,19 +34,27 @@ private val UNITS = listOf(
     "portion" to R.string.unit_portion,
 )
 
+/** The values an edited solids entry opens with. */
+data class SolidsInitial(val food: String, val amount: Double?, val unit: String?, val start: StartTime, val note: String?)
+
+private fun plainNumber(value: Double): String =
+    if (value == Math.rint(value)) value.toLong().toString() else value.toString()
+
 /** Food (required, 60 characters), an optional amount with a unit, the time row and an optional note. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SolidsSheet(
     env: QuickLogEnv,
     onDismiss: () -> Unit,
+    /** Set to edit an existing solids entry: the sheet opens with these values. */
+    initial: SolidsInitial? = null,
     onSave: (food: String, amount: Double?, unit: String?, start: StartTime, note: String?) -> Unit,
 ) {
-    var food by rememberSaveable { mutableStateOf("") }
-    var amountText by rememberSaveable { mutableStateOf("") }
-    var unit by rememberSaveable { mutableStateOf(UNITS.first().first) }
-    var start by remember { mutableStateOf<StartTime>(StartTime.Now) }
-    var note by rememberSaveable { mutableStateOf("") }
+    var food by rememberSaveable { mutableStateOf(initial?.food.orEmpty()) }
+    var amountText by rememberSaveable { mutableStateOf(initial?.amount?.let(::plainNumber).orEmpty()) }
+    var unit by rememberSaveable { mutableStateOf(initial?.unit?.takeIf { code -> UNITS.any { it.first == code } } ?: UNITS.first().first) }
+    var start by remember { mutableStateOf(initial?.start ?: StartTime.Now) }
+    var note by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
     val amount = amountText.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
 
     QuickLogSheet(

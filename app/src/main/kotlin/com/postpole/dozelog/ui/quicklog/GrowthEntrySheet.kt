@@ -36,6 +36,9 @@ import com.postpole.dozelog.domain.quicklog.GrowthInput
 import com.postpole.dozelog.domain.units.LengthUnit
 import com.postpole.dozelog.domain.units.UnitPrefs
 import com.postpole.dozelog.domain.units.WeightUnit
+import com.postpole.dozelog.domain.units.gramsToOz
+import com.postpole.dozelog.domain.units.mmToCm
+import com.postpole.dozelog.domain.units.mmToInches
 import com.postpole.dozelog.ui.theme.Sizes
 import com.postpole.dozelog.ui.theme.Spacing
 import java.time.Instant
@@ -53,15 +56,18 @@ fun GrowthEntrySheet(
     env: QuickLogEnv,
     units: UnitPrefs,
     onDismiss: () -> Unit,
+    /** Set to edit an existing measurement: the sheet opens with these values. */
+    initial: GrowthInitial? = null,
     onSave: (date: LocalDate, weightG: Double?, lengthMm: Double?, headMm: Double?, note: String?) -> Unit,
 ) {
-    var date by rememberSaveable { mutableStateOf(env.today.toString()) }
-    var kg by rememberSaveable { mutableStateOf("") }
-    var lb by rememberSaveable { mutableStateOf("") }
-    var oz by rememberSaveable { mutableStateOf("") }
-    var length by rememberSaveable { mutableStateOf("") }
-    var head by rememberSaveable { mutableStateOf("") }
-    var note by rememberSaveable { mutableStateOf("") }
+    val fields = remember(initial, units) { GrowthFields.from(initial, units) }
+    var date by rememberSaveable { mutableStateOf((initial?.date ?: env.today).toString()) }
+    var kg by rememberSaveable { mutableStateOf(fields.kg) }
+    var lb by rememberSaveable { mutableStateOf(fields.lb) }
+    var oz by rememberSaveable { mutableStateOf(fields.oz) }
+    var length by rememberSaveable { mutableStateOf(fields.length) }
+    var head by rememberSaveable { mutableStateOf(fields.head) }
+    var note by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
 
     val lbOz = units.weight == WeightUnit.LB_OZ
     val weightG = if (lbOz) GrowthInput.weightGramsFromLbOz(lb, oz) else GrowthInput.weightGramsFromKg(kg)
@@ -165,3 +171,33 @@ private fun GrowthDateField(value: LocalDate, today: LocalDate, onValueChange: (
 }
 
 private const val MAX_MEASURE_CHARS = 7
+
+/** The values an edited measurement opens with, in canonical units (g, mm). */
+data class GrowthInitial(val date: LocalDate, val weightG: Double?, val lengthMm: Double?, val headMm: Double?, val note: String?)
+
+/** The text of each field of the sheet for [GrowthInitial], in the preferred units. */
+private class GrowthFields(val kg: String, val lb: String, val oz: String, val length: String, val head: String) {
+    companion object {
+        private fun fixed(value: Double, decimals: Int) =
+            java.math.BigDecimal(value).setScale(decimals, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
+        fun from(initial: GrowthInitial?, units: UnitPrefs): GrowthFields {
+            if (initial == null) return GrowthFields("", "", "", "", "")
+            fun len(mm: Double?) = mm?.let { fixed(if (units.length == LengthUnit.CM) mmToCm(it) else mmToInches(it), 1) }.orEmpty()
+            val grams = initial.weightG
+            var lb = ""
+            var oz = ""
+            if (grams != null) {
+                // Ounces to one decimal, carrying a full 16 oz into the pound.
+                val totalOz = Math.round(gramsToOz(grams) * 10) / 10.0
+                val pounds = (totalOz / 16).toInt()
+                lb = pounds.toString()
+                oz = fixed(totalOz - pounds * 16, 1)
+            }
+            return GrowthFields(
+                kg = grams?.let { fixed(it / 1000.0, 2) }.orEmpty(),
+                lb = lb, oz = oz, length = len(initial.lengthMm), head = len(initial.headMm),
+            )
+        }
+    }
+}

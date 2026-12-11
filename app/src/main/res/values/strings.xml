@@ -19,6 +19,12 @@
     <string name="today_empty_body">Your first entry will show up here.</string>
     <string name="history_empty_title">No entries yet</string>
     <string name="history_empty_body">Entries you log on Today show up here.</string>
+    <string name="history_day_totals">Feeds %1$s · Sleep %2$s</string>
+    <string name="history_deleted">Deleted</string>
+    <string name="history_edit">Edit</string>
+    <string name="history_delete">Delete</string>
+    <string name="history_running">Running</string>
+    <string name="cd_history_options">Options for %1$s</string>
     <string name="trends_empty_title">No trends yet</string>
     <string name="trends_empty_body">Trends appear after your first full day of entries.</string>
     <string name="growth_empty_title">No measurements yet</string>

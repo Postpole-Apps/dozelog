@@ -64,26 +64,33 @@ fun TimeRow(
             )
         }
         FilterChip(
-            selected = selected is StartTime.Custom,
+            selected = selected is StartTime.Custom || selected is StartTime.OnDate,
             onClick = { picking = true },
             label = {
                 Text(
-                    (selected as? StartTime.Custom)?.let { clockText(it.time, is24Hour) } ?: stringResource(R.string.time_custom),
+                    selectedTime(selected)?.let { clockText(it, is24Hour) } ?: stringResource(R.string.time_custom),
                 )
             },
         )
     }
     if (picking) {
         CustomTimeDialog(
-            initial = (selected as? StartTime.Custom)?.time ?: env.nowTime,
+            initial = selectedTime(selected) ?: env.nowTime,
             is24Hour = is24Hour,
             onConfirm = {
-                onSelect(StartTime.Custom(it))
+                // Editing an older entry keeps its date; a new entry means "the latest such time".
+                onSelect((selected as? StartTime.OnDate)?.let { day -> StartTime.OnDate(day.date, it) } ?: StartTime.Custom(it))
                 picking = false
             },
             onDismiss = { picking = false },
         )
     }
+}
+
+private fun selectedTime(selected: StartTime): LocalTime? = when (selected) {
+    is StartTime.Custom -> selected.time
+    is StartTime.OnDate -> selected.time
+    else -> null
 }
 
 private fun clockText(time: LocalTime, is24Hour: Boolean): String =

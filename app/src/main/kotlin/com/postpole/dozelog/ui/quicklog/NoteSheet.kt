@@ -17,14 +17,19 @@ import com.postpole.dozelog.R
 import com.postpole.dozelog.domain.quicklog.StartTime
 
 /** A multi-line note (required, 500 characters) and the time row. */
+/** The values an edited note opens with. */
+data class NoteInitial(val text: String, val start: StartTime)
+
 @Composable
 fun NoteSheet(
     env: QuickLogEnv,
     onDismiss: () -> Unit,
+    /** Set to edit an existing note: the sheet opens with this text and time. */
+    initial: NoteInitial? = null,
     onSave: (text: String, start: StartTime) -> Unit,
 ) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var start by remember { mutableStateOf<StartTime>(StartTime.Now) }
+    var text by rememberSaveable { mutableStateOf(initial?.text.orEmpty()) }
+    var start by remember { mutableStateOf(initial?.start ?: StartTime.Now) }
     QuickLogSheet(
         title = stringResource(R.string.sheet_note),
         onDismiss = onDismiss,

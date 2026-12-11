@@ -38,6 +38,9 @@ import com.postpole.dozelog.data.db.DiaperKind
 import com.postpole.dozelog.domain.quicklog.StartTime
 import com.postpole.dozelog.ui.theme.Spacing
 
+/** The values an edited diaper opens with. */
+data class DiaperInitial(val start: StartTime, val note: String?)
+
 private data class KindButtonSpec(val kind: DiaperKind, val icon: ImageVector, val label: Int)
 
 private val KINDS = listOf(
@@ -55,12 +58,14 @@ private val KINDS = listOf(
 fun DiaperSheet(
     env: QuickLogEnv,
     onDismiss: () -> Unit,
+    /** Set to edit an existing diaper: the sheet opens with this time and note; tapping a kind saves. */
+    initial: DiaperInitial? = null,
     onSave: (kind: DiaperKind, start: StartTime, note: String?) -> Unit,
 ) {
     QuickLogSheet(title = stringResource(R.string.sheet_diaper), onDismiss = onDismiss) { close ->
-        var start by remember { mutableStateOf<StartTime>(StartTime.Now) }
-        var noteOpen by rememberSaveable { mutableStateOf(false) }
-        var note by rememberSaveable { mutableStateOf("") }
+        var start by remember { mutableStateOf(initial?.start ?: StartTime.Now) }
+        var noteOpen by rememberSaveable { mutableStateOf(!initial?.note.isNullOrEmpty()) }
+        var note by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
 
         TimeRow(selected = start, onSelect = { start = it }, env = env)
         if (noteOpen) {

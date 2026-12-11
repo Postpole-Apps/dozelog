@@ -51,6 +51,9 @@ private val CONTENTS = listOf(
     BottleContent.OTHER to R.string.bottle_other,
 )
 
+/** The values an edited bottle opens with. */
+data class BottleInitial(val content: BottleContent, val amountMl: Double, val start: StartTime, val note: String?)
+
 /**
  * Content, an amount stepper (10 ml or 0.5 fl oz, never below 0), a time row, an optional note and Save.
  * The amount starts at this baby's last bottle, else 120 ml / 4 fl oz, so tile plus Save is two taps.
@@ -61,12 +64,14 @@ fun BottleSheet(
     unit: VolumeUnit,
     lastBottleMl: Double?,
     onDismiss: () -> Unit,
+    /** Set to edit an existing bottle: the sheet opens with these values. */
+    initial: BottleInitial? = null,
     onSave: (content: BottleContent, amountMl: Double, start: StartTime, note: String?) -> Unit,
 ) {
-    var content by rememberSaveable { mutableStateOf(BottleContent.FORMULA) }
-    var amountMl by rememberSaveable { mutableDoubleStateOf(BottleAmounts.defaultMl(unit, lastBottleMl)) }
-    var start by remember { mutableStateOf<StartTime>(StartTime.Now) }
-    var note by rememberSaveable { mutableStateOf("") }
+    var content by rememberSaveable { mutableStateOf(initial?.content ?: BottleContent.FORMULA) }
+    var amountMl by rememberSaveable { mutableDoubleStateOf(initial?.amountMl ?: BottleAmounts.defaultMl(unit, lastBottleMl)) }
+    var start by remember { mutableStateOf(initial?.start ?: StartTime.Now) }
+    var note by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
     var typing by remember { mutableStateOf(false) }
 
     QuickLogSheet(
