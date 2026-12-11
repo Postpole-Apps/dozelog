@@ -64,7 +64,7 @@ class FloatingToolbarTest {
 
     @Test
     fun clickingHistorySelectsItAndShowsItsEmptyState() {
-        rule.setContent { DozelogTheme(darkTheme = false) { AppNavHost(startDestination = Routes.TODAY, showProPrompts = false, today = { padding, _ -> EmptyState(Icons.Outlined.Today, context.getString(R.string.today_empty_title), context.getString(R.string.today_empty_body), contentPadding = padding) }, todayTitle = null) } }
+        rule.setContent { DozelogTheme(darkTheme = false) { AppNavHost(startDestination = Routes.TODAY, showProPrompts = false, today = { padding, _ -> EmptyState(Icons.Outlined.Today, context.getString(R.string.today_empty_title), context.getString(R.string.today_empty_body), contentPadding = padding) }, todayTitle = null, history = { padding -> EmptyState(Icons.Outlined.Today, context.getString(R.string.history_empty_title), context.getString(R.string.history_empty_body), contentPadding = padding) }) } }
         rule.onNodeWithText(context.getString(R.string.today_empty_title)).assertExists()
         rule.onNodeWithContentDescription("History").performClick()
         rule.waitForIdle()

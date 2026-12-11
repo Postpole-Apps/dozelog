@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.postpole.dozelog.R
 import com.postpole.dozelog.data.db.DiaperKind
+import com.postpole.dozelog.data.db.LogEntry
 import com.postpole.dozelog.domain.quicklog.StartTime
 import com.postpole.dozelog.ui.theme.Spacing
 
@@ -55,12 +56,13 @@ private val KINDS = listOf(
 fun DiaperSheet(
     env: QuickLogEnv,
     onDismiss: () -> Unit,
+    initial: LogEntry? = null,
     onSave: (kind: DiaperKind, start: StartTime, note: String?) -> Unit,
 ) {
     QuickLogSheet(title = stringResource(R.string.sheet_diaper), onDismiss = onDismiss) { close ->
-        var start by remember { mutableStateOf<StartTime>(StartTime.Now) }
-        var noteOpen by rememberSaveable { mutableStateOf(false) }
-        var note by rememberSaveable { mutableStateOf("") }
+        var start by remember { mutableStateOf<StartTime>(initial?.let { editStart(it.startAt, env.zone) } ?: StartTime.Now) }
+        var noteOpen by rememberSaveable { mutableStateOf(!initial?.note.isNullOrEmpty()) }
+        var note by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
 
         TimeRow(selected = start, onSelect = { start = it }, env = env)
         if (noteOpen) {
@@ -74,7 +76,7 @@ fun DiaperSheet(
             KINDS.chunked(2).forEach { rowKinds ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     rowKinds.forEach { spec ->
-                        KindButton(spec, Modifier.weight(1f)) {
+                        KindButton(spec, initial?.diaperKind == spec.kind, Modifier.weight(1f)) {
                             onSave(spec.kind, start, note.takeIf { noteOpen })
                             close()
                         }
@@ -86,12 +88,12 @@ fun DiaperSheet(
 }
 
 @Composable
-private fun KindButton(spec: KindButtonSpec, modifier: Modifier, onClick: () -> Unit) {
+private fun KindButton(spec: KindButtonSpec, current: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = modifier.height(96.dp).semantics { role = Role.Button },
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (current) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(spec.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))

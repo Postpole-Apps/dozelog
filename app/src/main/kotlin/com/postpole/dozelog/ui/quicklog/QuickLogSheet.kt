@@ -120,7 +120,19 @@ fun QuickLogSheet(
 }
 
 /** What every sheet needs from the outside: the phone's clock format and the current local time and date. */
-data class QuickLogEnv(val is24Hour: Boolean, val nowTime: java.time.LocalTime, val today: java.time.LocalDate)
+data class QuickLogEnv(
+    val is24Hour: Boolean,
+    val nowTime: java.time.LocalTime,
+    val today: java.time.LocalDate,
+    /** The zone that local times and dates are read in. */
+    val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+)
+
+/** The start an edit sheet begins with: the entry's own local day and minute. */
+fun editStart(startAt: Long, zone: java.time.ZoneId): com.postpole.dozelog.domain.quicklog.StartTime.OnDay {
+    val local = java.time.Instant.ofEpochMilli(startAt).atZone(zone)
+    return com.postpole.dozelog.domain.quicklog.StartTime.OnDay(local.toLocalDate(), local.toLocalTime().withSecond(0).withNano(0))
+}
 
 /** The optional-note limit shared by every sheet. */
 const val MAX_NOTE_CHARS = 500

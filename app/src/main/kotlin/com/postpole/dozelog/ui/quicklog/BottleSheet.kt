@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.postpole.dozelog.R
 import com.postpole.dozelog.data.db.BottleContent
+import com.postpole.dozelog.data.db.LogEntry
 import com.postpole.dozelog.domain.quicklog.BottleAmounts
 import com.postpole.dozelog.domain.quicklog.StartTime
 import com.postpole.dozelog.domain.units.VolumeUnit
@@ -61,12 +62,15 @@ fun BottleSheet(
     unit: VolumeUnit,
     lastBottleMl: Double?,
     onDismiss: () -> Unit,
+    initial: LogEntry? = null,
     onSave: (content: BottleContent, amountMl: Double, start: StartTime, note: String?) -> Unit,
 ) {
-    var content by rememberSaveable { mutableStateOf(BottleContent.FORMULA) }
-    var amountMl by rememberSaveable { mutableDoubleStateOf(BottleAmounts.defaultMl(unit, lastBottleMl)) }
-    var start by remember { mutableStateOf<StartTime>(StartTime.Now) }
-    var note by rememberSaveable { mutableStateOf("") }
+    var content by rememberSaveable { mutableStateOf(initial?.bottleContent ?: BottleContent.FORMULA) }
+    var amountMl by rememberSaveable {
+        mutableDoubleStateOf(initial?.amountMl?.takeIf { it > 0 } ?: BottleAmounts.defaultMl(unit, lastBottleMl))
+    }
+    var start by remember { mutableStateOf<StartTime>(initial?.let { editStart(it.startAt, env.zone) } ?: StartTime.Now) }
+    var note by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
     var typing by remember { mutableStateOf(false) }
 
     QuickLogSheet(

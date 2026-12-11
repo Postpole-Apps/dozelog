@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.postpole.dozelog.R
+import com.postpole.dozelog.data.db.LogEntry
 import com.postpole.dozelog.domain.quicklog.StartTime
 
 /** A multi-line note (required, 500 characters) and the time row. */
@@ -21,10 +22,11 @@ import com.postpole.dozelog.domain.quicklog.StartTime
 fun NoteSheet(
     env: QuickLogEnv,
     onDismiss: () -> Unit,
+    initial: LogEntry? = null,
     onSave: (text: String, start: StartTime) -> Unit,
 ) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var start by remember { mutableStateOf<StartTime>(StartTime.Now) }
+    var text by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
+    var start by remember { mutableStateOf<StartTime>(initial?.let { editStart(it.startAt, env.zone) } ?: StartTime.Now) }
     QuickLogSheet(
         title = stringResource(R.string.sheet_note),
         onDismiss = onDismiss,

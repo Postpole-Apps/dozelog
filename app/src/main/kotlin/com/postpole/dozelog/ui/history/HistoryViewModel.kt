@@ -1,0 +1,267 @@
+package com.postpole.dozelog.ui.history
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.postpole.dozelog.data.CurrentBabySource
+import com.postpole.dozelog.data.EntryRepository
+import com.postpole.dozelog.data.GrowthRepository
+import com.postpole.dozelog.data.SettingsRepository
+import com.postpole.dozelog.data.db.Baby
+import com.postpole.dozelog.data.db.BottleContent
+import com.postpole.dozelog.data.db.BreastSegment
+import com.postpole.dozelog.data.db.DiaperKind
+import com.postpole.dozelog.data.db.GrowthEntry
+import com.postpole.dozelog.data.db.LogEntry
+import com.postpole.dozelog.domain.quicklog.StartTime
+import com.postpole.dozelog.domain.totals.DayTotals
+import com.postpole.dozelog.domain.totals.TotalsEngine
+import com.postpole.dozelog.domain.units.UnitPrefs
+import com.postpole.dozelog.telemetry.Telemetry
+import com.postpole.dozelog.ui.quicklog.QuickLogEnv
+import com.postpole.dozelog.ui.today.TimeFormatProvider
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import javax.inject.Inject
+
+/** One row of History: a log entry or a growth entry. */
+sealed interface HistoryItem {
+    val id: String
+
+    /** The time the row sorts and groups by: an entry's start, or a measurement's time. */
+    val at: Long
+
+    data class Log(val entry: LogEntry, val segments: List<BreastSegment>) : HistoryItem {
+        override val id get() = entry.id
+        override val at get() = entry.startAt
+
+        /** A running timer is managed from Today, not here. */
+        val running get() = entry.endAt == null
+    }
+
+    data class Growth(val entry: GrowthEntry) : HistoryItem {
+        override val id get() = entry.id
+        override val at get() = entry.measuredAt
+    }
+}
+
+/** One local day: its items newest first, and the totals Today would show for it. */
+data class HistoryDay(val day: LocalDate, val totals: DayTotals, val items: List<HistoryItem>)
+
+data class HistoryState(
+    val loaded: Boolean = false,
+    val baby: Baby? = null,
+    val days: List<HistoryDay> = emptyList(),
+    val units: UnitPrefs = UnitPrefs(
+        com.postpole.dozelog.domain.units.VolumeUnit.ML,
+        com.postpole.dozelog.domain.units.WeightUnit.KG,
+        com.postpole.dozelog.domain.units.LengthUnit.CM,
+    ),
+    val is24Hour: Boolean = true,
+)
+
+sealed interface HistoryEvent {
+    /** A row was soft-deleted: the UI shows "Deleted" with Undo. */
+    data class Deleted(val id: String, val growth: Boolean) : HistoryEvent
+
+    data object UpdateFailed : HistoryEvent
+}
+
+/**
+ * Groups entries by the local day (in [zone]) they start on, newest day first and newest entry first
+ * within a day. A sleep that crosses midnight stays on the day it started. Pure: no clock of its own.
+ */
+fun buildHistoryDays(
+    entries: List<LogEntry>,
+    segments: List<BreastSegment>,
+    growth: List<GrowthEntry>,
+    zone: ZoneId,
+): List<HistoryDay> {
+    val segmentsByEntry = segments.groupBy { it.entryId }
+    val items: List<HistoryItem> =
+        entries.map { HistoryItem.Log(it, segmentsByEntry[it.id].orEmpty()) } + growth.map { HistoryItem.Growth(it) }
+    return items
+        .groupBy { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }
+        .toSortedMap(reverseOrder())
+        .map { (day, dayItems) ->
+            HistoryDay(
+                day = day,
+                totals = TotalsEngine.dayTotals(entries, segments, day, zone),
+                items = dayItems.sortedWith(compareByDescending<HistoryItem> { it.at }.thenByDescending { it.id }),
+            )
+        }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class HistoryViewModel @Inject constructor(
+    private val currentBaby: CurrentBabySource,
+    private val entries: EntryRepository,
+    private val growth: GrowthRepository,
+    settings: SettingsRepository,
+    private val telemetry: Telemetry,
+    private val clock: Clock,
+    private val zone: ZoneId,
+    private val timeFormat: TimeFormatProvider,
+) : ViewModel() {
+
+    private val unitPrefs: Flow<UnitPrefs> =
+        combine(settings.volumeUnit, settings.weightUnit, settings.lengthUnit, ::UnitPrefs)
+
+    val state: StateFlow<HistoryState> = currentBaby.selection
+        .flatMapLatest { selection ->
+            val baby = selection.current
+            if (baby == null) flowOf(HistoryState(loaded = true)) else babyState(baby)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), HistoryState())
+
+    private fun babyState(baby: Baby): Flow<HistoryState> =
+        combine(
+            entries.observeRange(baby.id, Instant.EPOCH, END_OF_TIME),
+            growth.observe(baby.id),
+            unitPrefs,
+        ) { slice, measurements, units ->
+            HistoryState(
+                loaded = true,
+                baby = baby,
+                days = buildHistoryDays(slice.entries, slice.segments, measurements, zone),
+                units = units,
+                is24Hour = timeFormat.is24Hour(),
+            )
+        }
+
+    private val _events = Channel<HistoryEvent>(Channel.BUFFERED)
+    val events: Flow<HistoryEvent> = _events.receiveAsFlow()
+
+    val zoneId: ZoneId get() = zone
+
+    /** The phone's clock format and the current local time and date, for the edit sheets. */
+    fun env(): QuickLogEnv {
+        val local = clock.instant().atZone(zone)
+        return QuickLogEnv(timeFormat.is24Hour(), local.toLocalTime().withSecond(0).withNano(0), local.toLocalDate(), zone)
+    }
+
+    fun editDiaper(entry: LogEntry, kind: DiaperKind, start: StartTime, note: String?) =
+        editEntry(entry, start, note) { it.copy(diaperKind = kind) }
+
+    fun editBottle(entry: LogEntry, content: BottleContent, amountMl: Double, start: StartTime, note: String?) =
+        editEntry(entry, start, note) { it.copy(bottleContent = content, amountMl = amountMl) }
+
+    fun editSolids(entry: LogEntry, food: String, amount: Double?, unit: String?, start: StartTime, note: String?) =
+        editEntry(entry, start, note) {
+            it.copy(solidsText = food.trim(), solidsAmount = amount, solidsUnit = unit.takeIf { amount != null })
+        }
+
+    fun editNote(entry: LogEntry, text: String, start: StartTime) = editEntry(entry, start, text) { it }
+
+    private fun editEntry(entry: LogEntry, start: StartTime, note: String?, fill: (LogEntry) -> LogEntry) {
+        val newStart = resolveEditedStart(entry.startAt, start)
+        val delta = newStart - entry.startAt
+        val updated = fill(
+            entry.copy(
+                startAt = newStart,
+                // A timed entry keeps its length when its start moves.
+                endAt = entry.endAt?.plus(delta),
+                zoneOffsetMin = if (delta == 0L) entry.zoneOffsetMin else offsetMinutes(newStart),
+                note = note?.trim()?.takeIf { it.isNotEmpty() },
+            ),
+        )
+        launchWrite { entries.update(updated) }
+    }
+
+    /** [date] is the measurement day: unchanged keeps the stored time, today is stamped now, earlier at noon. */
+    fun editGrowth(entry: GrowthEntry, date: LocalDate, weightG: Double?, lengthMm: Double?, headMm: Double?, note: String?) {
+        if (weightG == null && lengthMm == null && headMm == null) return
+        val nowInstant = clock.instant()
+        val currentDay = Instant.ofEpochMilli(entry.measuredAt).atZone(zone).toLocalDate()
+        val measuredAt = when {
+            date == currentDay -> entry.measuredAt
+            date >= nowInstant.atZone(zone).toLocalDate() -> nowInstant.toEpochMilli()
+            else -> date.atTime(LocalTime.NOON).atZone(zone).toInstant().toEpochMilli()
+        }
+        val updated = entry.copy(
+            measuredAt = measuredAt, weightG = weightG, lengthMm = lengthMm, headMm = headMm,
+            note = note?.trim()?.takeIf { it.isNotEmpty() },
+        )
+        launchWrite { growth.update(updated) }
+    }
+
+    /** An untouched time keeps the exact stored start; a changed one moves it to that minute of the same day. */
+    private fun resolveEditedStart(startAt: Long, start: StartTime): Long {
+        val resolved = start.resolve(clock.instant(), zone).toEpochMilli()
+        if (start !is StartTime.OnDay) return resolved
+        val original = Instant.ofEpochMilli(startAt).atZone(zone)
+        val unchanged = original.toLocalDate() == start.day && original.toLocalTime().withSecond(0).withNano(0) == start.time
+        return if (unchanged) startAt else resolved
+    }
+
+    private fun offsetMinutes(at: Long): Int =
+        zone.rules.getOffset(Instant.ofEpochMilli(at)).totalSeconds / SECONDS_PER_MINUTE
+
+    fun delete(item: HistoryItem) {
+        if (item is HistoryItem.Log && item.running) return
+        viewModelScope.launch {
+            try {
+                when (item) {
+                    is HistoryItem.Growth -> growth.softDelete(item.id)
+                    is HistoryItem.Log -> entries.softDelete(item.id)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                telemetry.recordNonFatal(e)
+                _events.send(HistoryEvent.UpdateFailed)
+                return@launch
+            }
+            _events.send(HistoryEvent.Deleted(item.id, growth = item is HistoryItem.Growth))
+        }
+    }
+
+    fun undo(deleted: HistoryEvent.Deleted) {
+        viewModelScope.launch {
+            try {
+                if (deleted.growth) growth.undoDelete(deleted.id) else entries.undoDelete(deleted.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                telemetry.recordNonFatal(e)
+            }
+        }
+    }
+
+    private fun launchWrite(write: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                write()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                telemetry.recordNonFatal(e)
+                _events.send(HistoryEvent.UpdateFailed)
+            }
+        }
+    }
+
+    private companion object {
+        const val STOP_TIMEOUT_MS = 5_000L
+        const val SECONDS_PER_MINUTE = 60
+
+        /** Far enough ahead that every entry a phone can hold starts before it (year 2100). */
+        val END_OF_TIME: Instant = Instant.ofEpochSecond(4_102_444_800L)
+    }
+}
