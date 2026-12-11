@@ -40,6 +40,28 @@ fun TimeRow(
 ) {
     val is24Hour = env.is24Hour
     var picking by remember { mutableStateOf(false) }
+    val editing = selected as? StartTime.OnDay
+    if (editing != null) {
+        // Editing a logged entry: its time on its own day, changed with the picker.
+        FilterChip(
+            selected = true,
+            onClick = { picking = true },
+            label = { Text(clockText(editing.time, is24Hour)) },
+            modifier = modifier,
+        )
+        if (picking) {
+            CustomTimeDialog(
+                initial = editing.time,
+                is24Hour = is24Hour,
+                onConfirm = {
+                    onSelect(StartTime.OnDay(editing.day, it))
+                    picking = false
+                },
+                onDismiss = { picking = false },
+            )
+        }
+        return
+    }
     FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),

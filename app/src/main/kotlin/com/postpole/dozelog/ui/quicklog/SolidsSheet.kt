@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.postpole.dozelog.R
+import com.postpole.dozelog.data.db.LogEntry
 import com.postpole.dozelog.domain.quicklog.StartTime
 import com.postpole.dozelog.ui.theme.Sizes
 import com.postpole.dozelog.ui.theme.Spacing
@@ -40,13 +41,14 @@ private val UNITS = listOf(
 fun SolidsSheet(
     env: QuickLogEnv,
     onDismiss: () -> Unit,
+    initial: LogEntry? = null,
     onSave: (food: String, amount: Double?, unit: String?, start: StartTime, note: String?) -> Unit,
 ) {
-    var food by rememberSaveable { mutableStateOf("") }
-    var amountText by rememberSaveable { mutableStateOf("") }
-    var unit by rememberSaveable { mutableStateOf(UNITS.first().first) }
-    var start by remember { mutableStateOf<StartTime>(StartTime.Now) }
-    var note by rememberSaveable { mutableStateOf("") }
+    var food by rememberSaveable { mutableStateOf(initial?.solidsText.orEmpty()) }
+    var amountText by rememberSaveable { mutableStateOf(initial?.solidsAmount?.let(::plainNumber).orEmpty()) }
+    var unit by rememberSaveable { mutableStateOf(initial?.solidsUnit?.takeIf { u -> UNITS.any { it.first == u } } ?: UNITS.first().first) }
+    var start by remember { mutableStateOf<StartTime>(initial?.let { editStart(it.startAt, env.zone) } ?: StartTime.Now) }
+    var note by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
     val amount = amountText.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
 
     QuickLogSheet(
@@ -84,3 +86,7 @@ fun SolidsSheet(
 }
 
 private const val MAX_AMOUNT_CHARS = 7
+
+/** 2 as "2", 1.5 as "1.5": a plain dot, no grouping, so it parses back the same. */
+internal fun plainNumber(value: Double): String =
+    if (value % 1.0 == 0.0) value.toLong().toString() else value.toString().take(MAX_AMOUNT_CHARS)

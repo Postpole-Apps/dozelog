@@ -32,8 +32,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import com.postpole.dozelog.R
+import com.postpole.dozelog.data.db.GrowthEntry
 import com.postpole.dozelog.domain.quicklog.GrowthInput
 import com.postpole.dozelog.domain.units.LengthUnit
+import com.postpole.dozelog.domain.units.gramsToLbOz
+import com.postpole.dozelog.domain.units.mmToCm
+import com.postpole.dozelog.domain.units.mmToInches
 import com.postpole.dozelog.domain.units.UnitPrefs
 import com.postpole.dozelog.domain.units.WeightUnit
 import com.postpole.dozelog.ui.theme.Sizes
@@ -53,17 +57,22 @@ fun GrowthEntrySheet(
     env: QuickLogEnv,
     units: UnitPrefs,
     onDismiss: () -> Unit,
+    initial: GrowthEntry? = null,
     onSave: (date: LocalDate, weightG: Double?, lengthMm: Double?, headMm: Double?, note: String?) -> Unit,
 ) {
-    var date by rememberSaveable { mutableStateOf(env.today.toString()) }
-    var kg by rememberSaveable { mutableStateOf("") }
-    var lb by rememberSaveable { mutableStateOf("") }
-    var oz by rememberSaveable { mutableStateOf("") }
-    var length by rememberSaveable { mutableStateOf("") }
-    var head by rememberSaveable { mutableStateOf("") }
-    var note by rememberSaveable { mutableStateOf("") }
-
     val lbOz = units.weight == WeightUnit.LB_OZ
+    var date by rememberSaveable {
+        mutableStateOf((initial?.let { Instant.ofEpochMilli(it.measuredAt).atZone(env.zone).toLocalDate() } ?: env.today).toString())
+    }
+    var kg by rememberSaveable {
+        mutableStateOf(initial?.weightG?.takeIf { !lbOz }?.let { plainNumber(Math.round(it / GRAMS_PER_KG_CENTI) / CENTI) }.orEmpty())
+    }
+    var lb by rememberSaveable { mutableStateOf(initial?.weightG?.takeIf { lbOz }?.let { gramsToLbOz(it).first.toString() }.orEmpty()) }
+    var oz by rememberSaveable { mutableStateOf(initial?.weightG?.takeIf { lbOz }?.let { gramsToLbOz(it).second.toString() }.orEmpty()) }
+    var length by rememberSaveable { mutableStateOf(initial?.lengthMm?.let { lengthText(it, units.length) }.orEmpty()) }
+    var head by rememberSaveable { mutableStateOf(initial?.headMm?.let { lengthText(it, units.length) }.orEmpty()) }
+    var note by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
+
     val weightG = if (lbOz) GrowthInput.weightGramsFromLbOz(lb, oz) else GrowthInput.weightGramsFromKg(kg)
     val lengthMm = GrowthInput.lengthMm(length, units.length)
     val headMm = GrowthInput.lengthMm(head, units.length)
@@ -165,3 +174,11 @@ private fun GrowthDateField(value: LocalDate, today: LocalDate, onValueChange: (
 }
 
 private const val MAX_MEASURE_CHARS = 7
+private const val GRAMS_PER_KG_CENTI = 10.0
+private const val CENTI = 100.0
+
+/** A stored length as the sheet's text: one decimal in cm or in, a plain dot. */
+private fun lengthText(mm: Double, unit: LengthUnit): String {
+    val value = if (unit == LengthUnit.CM) mmToCm(mm) else mmToInches(mm)
+    return plainNumber(Math.round(value * 10) / 10.0)
+}
