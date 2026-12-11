@@ -151,7 +151,8 @@ class TrendsViewModelTest {
             env!!.entries.insert(logEntry("b", type = EntryType.BOTTLE, startAt = T0, amountMl = 120.0))
             env!!.entries.insert(logEntry("d", type = EntryType.DIAPER, startAt = T0 - DAY).copy(diaperKind = DiaperKind.WET))
         }
-        v.waitFor { s -> s.series?.sleepMs?.sum() == 6 * HOUR }
+        // All three inserts must have reached the state before the bars are compared.
+        v.waitFor { s -> s.series?.let { it.sleepMs.sum() == 6 * HOUR && it.feeds[6] == 1 && it.diapers[5] == 1 } == true }
         val series = v.state.value.series!!
         assertEquals(2 * HOUR, series.sleepMs[5])
         assertEquals(4 * HOUR, series.sleepMs[6])
