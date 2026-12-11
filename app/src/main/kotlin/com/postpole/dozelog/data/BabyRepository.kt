@@ -28,6 +28,9 @@ class BabyRepository @Inject constructor(
 
     fun countActive(): Flow<Int> = babies.countActive()
 
+    /** One baby by id, or null if there is no such row. */
+    suspend fun find(id: String): Baby? = babies.getById(id)
+
     suspend fun add(baby: Baby) {
         val device = deviceIds.get()
         babies.insert(baby.copy(updatedAt = clock.millis(), deviceId = device))

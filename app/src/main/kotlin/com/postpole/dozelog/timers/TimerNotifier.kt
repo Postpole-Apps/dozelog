@@ -28,7 +28,9 @@ import com.postpole.dozelog.domain.timer.TimerSnapshot
 import com.postpole.dozelog.telemetry.CrashKey
 import com.postpole.dozelog.telemetry.Telemetry
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -59,20 +61,66 @@ class TimerNotifier @Inject constructor(
     fun start(scope: CoroutineScope) {
         scope.launch {
             combine(timers.observeRunning(), babies.observeActive()) { running, active -> running to active }
+                .catch { report(it) }
                 .collect { (running, active) -> render(running, active) }
         }
     }
 
-    /** Re-posts from the current database state (foreground, boot, app update). */
+    /**
+     * Re-posts from the current database state (foreground, boot, app update). Never throws: a failure is
+     * reported as a sanitized non-fatal and the call ends cleanly.
+     */
     suspend fun refresh() {
-        render(timers.observeRunning().first(), babies.observeActive().first())
+        try {
+            closeOrphanedTimers()
+            render(timers.observeRunning().first(), babies.observeActive().first())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            report(e)
+        }
+    }
+
+    /** Closes every running timer whose baby is deleted or archived, without writing an entry. */
+    suspend fun closeOrphanedTimers() {
+        timers.observeRunning().first().forEach { closeIfOrphaned(it) }
+    }
+
+    /** True if the baby of [snapshot] is gone or archived; the timer is then discarded and its notification cancelled. */
+    suspend fun closeIfOrphaned(snapshot: TimerSnapshot): Boolean {
+        val baby = babies.find(snapshot.babyId)
+        if (baby != null && !baby.deleted && !baby.archived) return false
+        timers.discard(snapshot.id)
+        cancel(snapshot.id)
+        return true
     }
 
     fun cancel(entryId: String) {
-        NotificationManagerCompat.from(context).cancel(notificationId(entryId))
+        try {
+            NotificationManagerCompat.from(context).cancel(notificationId(entryId))
+        } catch (e: Exception) {
+            report(e)
+        }
     }
 
-    fun render(running: List<TimerSnapshot>, activeBabies: List<Baby>) = synchronized(lock) {
+    /** Sends a sanitized non-fatal; the telemetry wrapper keeps only class names and stack frames. */
+    fun report(t: Throwable) {
+        try {
+            telemetry.recordNonFatal(t)
+        } catch (_: Exception) {
+            // Reporting must never be what crashes a receiver.
+        }
+    }
+
+    fun render(running: List<TimerSnapshot>, activeBabies: List<Baby>) {
+        try {
+            renderLocked(running, activeBabies)
+        } catch (e: Exception) {
+            report(e)
+        }
+    }
+
+    private fun renderLocked(running: List<TimerSnapshot>, activeBabies: List<Baby>) = synchronized(lock) {
         ensureChannel()
         telemetry.crashKey(CrashKey.TIMER_RUNNING, running.isNotEmpty())
         val manager = NotificationManagerCompat.from(context)
@@ -95,7 +143,13 @@ class TimerNotifier @Inject constructor(
         val permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
-        if (permitted && manager.areNotificationsEnabled()) manager.notify(id, notification)
+        // Without permission the timer still runs and shows on Today; only the notification is skipped.
+        if (!permitted || !manager.areNotificationsEnabled()) return
+        try {
+            manager.notify(id, notification)
+        } catch (e: SecurityException) {
+            report(e)
+        }
     }
 
     fun ensureChannel() {
