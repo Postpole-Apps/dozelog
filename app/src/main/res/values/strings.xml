@@ -203,6 +203,7 @@
     <string name="growth_weight">Weight</string>
     <string name="growth_length">Length</string>
     <string name="growth_head">Head size</string>
+    <string name="growth_add">Add measurement</string>
     <string name="growth_need_one">Add at least one measurement.</string>
     <string name="saved_format">%1$s saved</string>
     <string name="entry_type_diaper">Diaper</string>

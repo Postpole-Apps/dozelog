@@ -35,3 +35,13 @@ fun formatLength(mm: Double, unit: LengthUnit, locale: Locale = Locale.getDefaul
     LengthUnit.CM -> "${number(locale, 1, 1).format(mmToCm(mm))} cm"
     LengthUnit.IN -> "${number(locale, 1, 1).format(mmToInches(mm))} in"
 }
+
+private fun sign(delta: Double) = if (delta < 0) "−" else "+"
+
+/** A change in weight with a sign, in the preferred unit: "+250 g", "−0.10 kg", "+0 lb 9 oz". */
+fun formatWeightDelta(deltaG: Double, unit: WeightUnit, locale: Locale = Locale.getDefault()): String =
+    sign(deltaG) + formatWeight(kotlin.math.abs(deltaG), unit, locale)
+
+/** A change in length or head size with a sign, 1 decimal: "+1.5 cm", "−0.2 in". */
+fun formatLengthDelta(deltaMm: Double, unit: LengthUnit, locale: Locale = Locale.getDefault()): String =
+    sign(deltaMm) + formatLength(kotlin.math.abs(deltaMm), unit, locale)
