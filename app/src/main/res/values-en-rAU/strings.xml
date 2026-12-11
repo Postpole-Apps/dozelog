@@ -9,4 +9,5 @@
     <string name="entry_type_diaper">Nappy</string>
     <string name="sleep_place_crib">Cot</string>
     <string name="sleep_place_pram">Pram</string>
+    <string name="trends_chart_diapers">Nappies per day</string>
 </resources>

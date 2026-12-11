@@ -168,7 +168,9 @@ fun AppNavHost(
             timerDestination(Routes.TIMER_PUMP, TimerKind.PUMP, navController) { onBack -> PumpTimerScreen(onBack) }
             timerDestination(Routes.TIMER_SLEEP, TimerKind.SLEEP, navController) { onBack -> SleepTimerScreen(onBack) }
             composable(Routes.HISTORY) { if (history != null) history(padding) else HistoryScreen(padding) }
-            composable(Routes.TRENDS) { TrendsScreen(padding) }
+            composable(Routes.TRENDS) {
+                TrendsScreen(padding, onOpenPro = { navController.navigate(Routes.pro(TriggerParam.TRENDS_RANGE.wire)) })
+            }
             composable(Routes.GROWTH) { GrowthScreen(padding) }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
