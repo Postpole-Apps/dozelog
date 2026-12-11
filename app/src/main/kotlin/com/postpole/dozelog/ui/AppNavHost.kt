@@ -177,6 +177,7 @@ fun AppNavHost(
                     contentPadding = padding,
                     onOpenPro = { navController.navigate(Routes.pro(TriggerParam.SETTINGS.wire)) },
                     onOpenBabies = { navController.navigate(Routes.BABIES) },
+                    onOpenProForPdf = { navController.navigate(Routes.pro(TriggerParam.PDF.wire)) },
                 )
             }
             composable(Routes.BABIES) {

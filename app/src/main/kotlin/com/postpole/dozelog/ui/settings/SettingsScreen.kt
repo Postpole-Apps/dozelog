@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.BuildConfig
 import com.postpole.dozelog.R
 import com.postpole.dozelog.data.ThemeMode
+import com.postpole.dozelog.domain.report.ReportAccess
 import com.postpole.dozelog.ui.theme.Sizes
 
 @Composable
@@ -52,6 +53,7 @@ fun SettingsScreen(
     contentPadding: PaddingValues,
     onOpenPro: () -> Unit,
     onOpenBabies: () -> Unit,
+    onOpenProForPdf: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val isPro by viewModel.isPro.collectAsStateWithLifecycle()
@@ -62,6 +64,7 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showTheme by rememberSaveable { mutableStateOf(false) }
+    var showReport by rememberSaveable { mutableStateOf(false) }
 
     val messages = rememberEventMessages()
     LaunchedEffect(viewModel) {
@@ -108,6 +111,19 @@ fun SettingsScreen(
                     modifier = Modifier.clickable(onClick = onOpenPro),
                 )
             }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_pdf_report)) },
+                supportingContent = { Text(stringResource(R.string.settings_pdf_report_hint)) },
+                modifier = Modifier.clickable {
+                    when (ReportAccess.forEntitlement(isPro)) {
+                        ReportAccess.OPEN_OPTIONS -> showReport = true
+                        ReportAccess.OPEN_PRO -> {
+                            viewModel.onPdfLocked()
+                            onOpenProForPdf()
+                        }
+                    }
+                },
+            )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.pro_restore)) },
                 modifier = Modifier.clickable(onClick = viewModel::restore),
@@ -156,6 +172,8 @@ fun SettingsScreen(
         }
         SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(contentPadding))
     }
+
+    if (showReport && isPro) ReportOptionsSheet(onDismiss = { showReport = false })
 
     if (showTheme) {
         ChoiceDialog(
