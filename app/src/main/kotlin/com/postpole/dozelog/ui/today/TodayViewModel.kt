@@ -39,6 +39,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -237,6 +238,10 @@ class TodayViewModel @Inject constructor(
         .flatMapLatest { selection ->
             val baby = selection.current
             if (baby == null) flowOf(TodayState(loaded = true, babies = selection.active)) else babyState(baby, selection.active)
+        }
+        .catch { e ->
+            telemetry.recordNonFatal(e)
+            emit(TodayState(loaded = true))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), TodayState())
 

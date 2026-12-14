@@ -23,6 +23,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -111,6 +112,10 @@ class GrowthViewModel @Inject constructor(
                     GrowthState(loaded = true, baby = baby, rows = buildGrowthRows(entries), units = units)
                 }
             }
+        }
+        .catch { e ->
+            telemetry.recordNonFatal(e)
+            emit(GrowthState(loaded = true))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), GrowthState())
 

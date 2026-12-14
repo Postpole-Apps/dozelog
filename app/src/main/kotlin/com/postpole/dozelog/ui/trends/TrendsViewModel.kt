@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -139,6 +140,10 @@ class TrendsViewModel internal constructor(
         .flatMapLatest { selection ->
             val baby = selection.current
             if (baby == null) flowOf(TrendsState(loaded = true)) else babyState(baby, settings.volumeUnit)
+        }
+        .catch { e ->
+            telemetry.recordNonFatal(e)
+            emit(TrendsState(loaded = true))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), TrendsState())
 

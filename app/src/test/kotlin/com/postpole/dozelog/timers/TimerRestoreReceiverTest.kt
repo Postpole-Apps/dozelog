@@ -53,6 +53,22 @@ class TimerRestoreReceiverTest {
         assertEquals(start, e.postedFor(id)!!.`when`)
     }
 
+    @Test fun restoreWithNoRunningTimer_postsNothingAndDoesNotThrow() = runBlocking {
+        val e = NotifEnv(tmp.newFolder()).also { n = it }
+        e.restore.handle(Intent.ACTION_BOOT_COMPLETED)
+        assertEquals(0, e.posted().size)
+    }
+
+    @Test fun restoreAfterTheClockMovedBack_doesNotThrow() = runBlocking {
+        val e = NotifEnv(tmp.newFolder()).also { n = it }
+        val id = e.timers.startSleep("baby-1").id
+        val start = e.env.clock.nowMs
+        e.clearAll()
+        e.env.clock.nowMs = start - 5 * 60 * 60 * 1000L // the clock now sits before the timer's start
+        e.restore.handle(Intent.ACTION_BOOT_COMPLETED)
+        assertNotNull(e.postedFor(id))
+    }
+
     @Test fun otherActions_doNothing() = runBlocking {
         val e = NotifEnv(tmp.newFolder()).also { n = it }
         e.timers.startSleep("baby-1")

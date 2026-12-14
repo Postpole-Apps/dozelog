@@ -26,6 +26,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -127,6 +128,11 @@ class HistoryViewModel @Inject constructor(
         .flatMapLatest { selection ->
             val baby = selection.current
             if (baby == null) flowOf(HistoryState(loaded = true)) else babyState(baby)
+        }
+        .catch { e ->
+            // A failing flow shows the empty state and records one sanitised non-fatal; the app stays open.
+            telemetry.recordNonFatal(e)
+            emit(HistoryState(loaded = true))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), HistoryState())
 
