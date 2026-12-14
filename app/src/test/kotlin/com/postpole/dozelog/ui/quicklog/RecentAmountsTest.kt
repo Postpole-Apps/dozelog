@@ -41,7 +41,7 @@ class RecentAmountsTest {
         h.add(bottle("d", 50, 120.0))
         h.add(bottle("other", 10, 555.0, babyId = "baby-2"))
 
-        runBlocking { until { h.vm.state.value.recentBottleMl.isNotEmpty() } }
+        runBlocking { until { h.vm.state.value.recentBottleMl.size == 4 } }
         val recent = h.vm.state.value.recentBottleMl
         assertEquals(listOf(120.0, 90.0, 90.0, 60.0), recent)
         assertEquals(listOf(120.0, 90.0, 60.0), BottleAmounts.recentChips(recent, VolumeUnit.ML))
