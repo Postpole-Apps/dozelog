@@ -66,9 +66,17 @@ fun ProScreen(onBack: () -> Unit, viewModel: ProViewModel = hiltViewModel()) {
             Modifier.fillMaxSize().padding(padding).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(R.string.pro_features_title), style = MaterialTheme.typography.titleLarge)
-            // Placeholder feature list: replace per app.
-            listOf(R.string.pro_feature_1, R.string.pro_feature_2, R.string.pro_feature_3).forEach {
+            Text(
+                stringResource(if (isPro) R.string.pro_owned_title else R.string.pro_features_title),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            // Each line maps to a gate in code: Trends range, FREE_ACTIVE_BABIES, ads hidden.
+            listOf(
+                R.string.pro_feature_trends,
+                R.string.pro_feature_babies,
+                R.string.pro_feature_ads,
+                R.string.pro_feature_data,
+            ).forEach {
                 Text("• " + stringResource(it))
             }
             when {
