@@ -1,5 +1,6 @@
 package com.postpole.dozelog.ui.settings
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -7,6 +8,8 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,12 +43,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import java.text.NumberFormat
+import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.BuildConfig
 import com.postpole.dozelog.R
 import com.postpole.dozelog.data.ThemeMode
+import com.postpole.dozelog.domain.reminder.FeedReminderPolicy
 import com.postpole.dozelog.domain.report.ReportAccess
+import com.postpole.dozelog.domain.timer.NotificationPermissionPolicy
 import com.postpole.dozelog.ui.theme.Sizes
 
 @Composable
@@ -63,6 +70,12 @@ fun SettingsScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val feedReminderEnabled by viewModel.feedReminderEnabled.collectAsStateWithLifecycle()
+    val feedReminderMin by viewModel.feedReminderIntervalMin.collectAsStateWithLifecycle()
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.setFeedReminderEnabled(true) else viewModel.onFeedReminderDenied()
+    }
+    var showInterval by rememberSaveable { mutableStateOf(false) }
     var showTheme by rememberSaveable { mutableStateOf(false) }
     var showReport by rememberSaveable { mutableStateOf(false) }
 
@@ -100,6 +113,46 @@ fun SettingsScreen(
                     )
                 },
             )
+            HorizontalDivider()
+
+            SectionHeader(R.string.settings_section_reminders)
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_feed_reminder)) },
+                supportingContent = { Text(stringResource(R.string.settings_feed_reminder_hint)) },
+                trailingContent = {
+                    Switch(
+                        checked = feedReminderEnabled,
+                        onCheckedChange = { on ->
+                            if (!on) {
+                                viewModel.setFeedReminderEnabled(false)
+                            } else {
+                                val granted = NotificationManagerCompat.from(context).areNotificationsEnabled()
+                                when {
+                                    granted -> viewModel.setFeedReminderEnabled(true)
+                                    NotificationPermissionPolicy.shouldRequestForFeedReminder(Build.VERSION.SDK_INT, granted) ->
+                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    else -> viewModel.onFeedReminderDenied()
+                                }
+                            }
+                        },
+                    )
+                },
+            )
+            if (feedReminderEnabled) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.feed_reminder_interval_title)) },
+                    supportingContent = {
+                        val hours = hoursLabel(feedReminderMin)
+                        Text(
+                            stringResource(
+                                if (isPro) R.string.feed_reminder_interval_value else R.string.feed_reminder_interval_free_hint,
+                                hours,
+                            ),
+                        )
+                    },
+                    modifier = Modifier.clickable { if (isPro) showInterval = true else onOpenPro() },
+                )
+            }
             HorizontalDivider()
 
             SectionHeader(R.string.settings_section_pro)
@@ -175,6 +228,26 @@ fun SettingsScreen(
 
     if (showReport && isPro) ReportOptionsSheet(onDismiss = { showReport = false })
 
+    if (showInterval && isPro) {
+        ChoiceDialog(title = R.string.feed_reminder_interval_title, onDismiss = { showInterval = false }) {
+            FeedReminderPolicy.PRO_INTERVALS_MIN.forEach { minutes ->
+                Row(
+                    Modifier.fillMaxWidthClickable {
+                        viewModel.setFeedReminderInterval(minutes)
+                        showInterval = false
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = minutes == feedReminderMin, onClick = null)
+                    Text(
+                        stringResource(R.string.feed_reminder_interval_value, hoursLabel(minutes)),
+                        Modifier.padding(start = 12.dp),
+                    )
+                }
+            }
+        }
+    }
+
     if (showTheme) {
         ChoiceDialog(
             title = R.string.settings_theme,
@@ -219,6 +292,10 @@ private fun ChoiceDialog(title: Int, onDismiss: () -> Unit, content: @Composable
 private fun Modifier.fillMaxWidthClickable(onClick: () -> Unit): Modifier =
     fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp)
 
+/** 90 -> "1.5", 180 -> "3", in the device's number format. */
+private fun hoursLabel(minutes: Int): String =
+    NumberFormat.getInstance().apply { maximumFractionDigits = 1; minimumFractionDigits = 0 }.format(minutes / 60.0)
+
 private fun ThemeMode.label(): Int = when (this) {
     ThemeMode.SYSTEM -> R.string.theme_system
     ThemeMode.LIGHT -> R.string.theme_light
@@ -244,8 +321,10 @@ private fun Context.openLink(intent: Intent) {
 private fun rememberEventMessages(): (SettingsEvent) -> String {
     val restoreChecked = stringResource(R.string.restore_checked)
     val restoreFailed = stringResource(R.string.restore_failed)
+    val feedReminderDenied = stringResource(R.string.feed_reminder_denied)
     return { event ->
         when (event) {
+            SettingsEvent.FeedReminderDenied -> feedReminderDenied
             SettingsEvent.RestoreChecked -> restoreChecked
             SettingsEvent.RestoreFailed -> restoreFailed
         }

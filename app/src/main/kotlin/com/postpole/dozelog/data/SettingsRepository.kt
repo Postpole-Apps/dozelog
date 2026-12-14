@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.postpole.dozelog.domain.units.LengthUnit
@@ -81,6 +82,20 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[NOTIF_DENIED_DISMISSED_AT] = nowMs }
     }
 
+    /** The optional feed reminder. Off by default. */
+    val feedReminderEnabled: Flow<Boolean> = dataStore.data.map { it[FEED_REMINDER_ENABLED] ?: false }
+
+    /** Pro's chosen interval in minutes, or null (free users, and Pro until they choose, get 3 hours). */
+    val feedReminderIntervalMin: Flow<Int?> = dataStore.data.map { it[FEED_REMINDER_INTERVAL_MIN] }
+
+    suspend fun setFeedReminderEnabled(enabled: Boolean) {
+        dataStore.edit { it[FEED_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setFeedReminderIntervalMin(minutes: Int) {
+        dataStore.edit { it[FEED_REMINDER_INTERVAL_MIN] = minutes }
+    }
+
     suspend fun setCurrentBabyId(id: String) {
         dataStore.edit { it[CURRENT_BABY_ID] = id }
     }
@@ -124,6 +139,8 @@ class SettingsRepository @Inject constructor(
         val SETUP_COMPLETE = booleanPreferencesKey("setup_complete")
         val ADULT_CONFIRMED = booleanPreferencesKey("adult_confirmed")
         val NOTIF_PERMISSION_ASKED = booleanPreferencesKey("notif_permission_asked")
+        val FEED_REMINDER_ENABLED = booleanPreferencesKey("feed_reminder_enabled")
+        val FEED_REMINDER_INTERVAL_MIN = intPreferencesKey("feed_reminder_interval_min")
         val NOTIF_DENIED_DISMISSED_AT = longPreferencesKey("notif_denied_dismissed_at")
     }
 }

@@ -7,6 +7,7 @@ import com.postpole.dozelog.ads.ConsentManager
 import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.data.SettingsRepository
 import com.postpole.dozelog.data.ThemeMode
+import com.postpole.dozelog.domain.reminder.FeedReminderPolicy
 import com.postpole.dozelog.telemetry.AllowedEvent
 import com.postpole.dozelog.telemetry.AllowedParam
 import com.postpole.dozelog.telemetry.LimitParam
@@ -14,6 +15,7 @@ import com.postpole.dozelog.telemetry.Telemetry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -25,6 +27,7 @@ import javax.inject.Inject
 sealed interface SettingsEvent {
     data object RestoreChecked : SettingsEvent
     data object RestoreFailed : SettingsEvent
+    data object FeedReminderDenied : SettingsEvent
 }
 
 @HiltViewModel
@@ -51,7 +54,32 @@ class SettingsViewModel @Inject constructor(
     val dynamicColor: StateFlow<Boolean> = settings.dynamicColor
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    private val _events = Channel<SettingsEvent>(Channel.BUFFERED)
+    val feedReminderEnabled: StateFlow<Boolean> = settings.feedReminderEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** The interval in use: always 3 hours for free, the stored choice (default 3 hours) for Pro. */
+    val feedReminderIntervalMin: StateFlow<Int> = combine(billing.isPro, settings.feedReminderIntervalMin) { pro, min ->
+        FeedReminderPolicy.intervalMinutes(pro, min)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FeedReminderPolicy.FREE_INTERVAL_MIN)
+
+    fun setFeedReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch { settings.setFeedReminderEnabled(enabled) }
+    }
+
+    /** The notification permission was refused: the switch stays off and a message says why. */
+    fun onFeedReminderDenied() {
+        viewModelScope.launch {
+            settings.setFeedReminderEnabled(false)
+            _events.trySend(SettingsEvent.FeedReminderDenied)
+        }
+    }
+
+    fun setFeedReminderInterval(minutes: Int) {
+        if (!billing.isPro.value || minutes !in FeedReminderPolicy.PRO_INTERVALS_MIN) return
+        viewModelScope.launch { settings.setFeedReminderIntervalMin(minutes) }
+    }
+
+    private val _events =Channel<SettingsEvent>(Channel.BUFFERED)
     val events: Flow<SettingsEvent> = _events.receiveAsFlow()
 
     fun setThemeMode(mode: ThemeMode) {
