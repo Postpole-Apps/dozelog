@@ -32,6 +32,7 @@ import com.postpole.dozelog.domain.units.UnitPrefs
 import com.postpole.dozelog.telemetry.AllowedEvent
 import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.ui.quicklog.QuickLogEnv
+import com.postpole.dozelog.ui.recoverTo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -204,7 +205,7 @@ fun buildTimeline(entries: List<LogEntry>, day: LocalDate, zone: ZoneId): Timeli
     return TimelineData(
         sleep = entries
             .filter { it.type == EntryType.SLEEP && it.endAt != null && it.endAt > from && it.startAt < to }
-            .map { fraction(it.startAt)..fraction(it.endAt!!) },
+            .map { fraction(it.startAt)..maxOf(fraction(it.startAt), fraction(it.endAt!!)) },
         feeds = started.filter { it.type == EntryType.BREAST || it.type == EntryType.BOTTLE }.map { fraction(it.startAt) },
         diapers = started.filter { it.type == EntryType.DIAPER }.map { fraction(it.startAt) },
     )
@@ -236,7 +237,12 @@ class TodayViewModel @Inject constructor(
     val state: StateFlow<TodayState> = currentBaby.selection
         .flatMapLatest { selection ->
             val baby = selection.current
-            if (baby == null) flowOf(TodayState(loaded = true, babies = selection.active)) else babyState(baby, selection.active)
+            if (baby == null) {
+                flowOf(TodayState(loaded = true, babies = selection.active))
+            } else {
+                babyState(baby, selection.active)
+                    .recoverTo(telemetry) { TodayState(loaded = true, baby = baby, babies = selection.active) }
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), TodayState())
 

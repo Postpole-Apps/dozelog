@@ -18,6 +18,7 @@ import com.postpole.dozelog.domain.totals.TotalsEngine
 import com.postpole.dozelog.domain.units.UnitPrefs
 import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.ui.quicklog.QuickLogEnv
+import com.postpole.dozelog.ui.recoverTo
 import com.postpole.dozelog.ui.today.TimeFormatProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -126,7 +127,11 @@ class HistoryViewModel @Inject constructor(
     val state: StateFlow<HistoryState> = currentBaby.selection
         .flatMapLatest { selection ->
             val baby = selection.current
-            if (baby == null) flowOf(HistoryState(loaded = true)) else babyState(baby)
+            if (baby == null) {
+                flowOf(HistoryState(loaded = true))
+            } else {
+                babyState(baby).recoverTo(telemetry) { HistoryState(loaded = true, baby = baby) }
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), HistoryState())
 

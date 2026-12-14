@@ -65,11 +65,11 @@ object TotalsEngine {
             feeds = started.count { it.type in FEED_TYPES },
             breastLeftMs = breast.sumOf { it.leftMs },
             breastRightMs = breast.sumOf { it.rightMs },
-            bottleMl = started.filter { it.type == EntryType.BOTTLE }.sumOf { it.amountMl ?: 0.0 },
+            bottleMl = started.filter { it.type == EntryType.BOTTLE }.sumOf { safeMl(it.amountMl) },
             pumpMl = pumps.sumOf(::pumpVolumeMl),
             pumpMs = pumps.sumOf(::pumpDurationMs),
             sleepMs = sleeps.sumOf { overlapMs(it, from, to) },
-            longestSleepMs = sleeps.maxOfOrNull { it.endAt!! - it.startAt } ?: 0L,
+            longestSleepMs = sleeps.maxOfOrNull { (it.endAt!! - it.startAt).coerceAtLeast(0L) } ?: 0L,
             diapersByKind = started.filter { it.type == EntryType.DIAPER }
                 .mapNotNull { it.diaperKind }
                 .groupingBy { it }
@@ -84,8 +84,8 @@ object TotalsEngine {
      */
     fun breastDuration(entry: LogEntry, segments: List<BreastSegment>): BreastDuration {
         val done = segments.filter { it.endAt != null }
-        fun sum(side: Side?) = done.filter { side == null || it.side == side }.sumOf { it.endAt!! - it.startAt }
-        val wall = if (done.isEmpty()) 0L else done.maxOf { it.endAt!! } - done.minOf { it.startAt }
+        fun sum(side: Side?) = done.filter { side == null || it.side == side }.sumOf { (it.endAt!! - it.startAt).coerceAtLeast(0L) }
+        val wall = if (done.isEmpty()) 0L else (done.maxOf { it.endAt!! } - done.minOf { it.startAt }).coerceAtLeast(0L)
         return BreastDuration(
             totalMs = (sum(null) - entry.pausedMs).coerceAtLeast(0L),
             leftMs = sum(Side.LEFT),
@@ -103,10 +103,13 @@ object TotalsEngine {
     /** left + right, or `amountMl` when it was entered as a total. */
     fun pumpVolumeMl(entry: LogEntry): Double =
         if (entry.pumpLeftMl != null || entry.pumpRightMl != null) {
-            (entry.pumpLeftMl ?: 0.0) + (entry.pumpRightMl ?: 0.0)
+            safeMl(entry.pumpLeftMl) + safeMl(entry.pumpRightMl)
         } else {
-            entry.amountMl ?: 0.0
+            safeMl(entry.amountMl)
         }
+
+    /** A volume that is null, NaN, infinite or negative counts as zero, so no total can turn NaN or negative. */
+    private fun safeMl(ml: Double?): Double = if (ml == null || !ml.isFinite() || ml < 0.0) 0.0 else ml
 
     /** The most recent completed BREAST or BOTTLE entry (pump and solids are not feeds). */
     fun lastCompletedFeed(entries: List<LogEntry>): LogEntry? =

@@ -16,6 +16,7 @@ import com.postpole.dozelog.telemetry.AllowedEvent
 import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.ui.quicklog.QuickLogEnv
 import com.postpole.dozelog.ui.today.TimeFormatProvider
+import com.postpole.dozelog.ui.recoverTo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -109,7 +110,7 @@ class GrowthViewModel @Inject constructor(
             } else {
                 combine(growth.observe(baby.id), unitPrefs) { entries, units ->
                     GrowthState(loaded = true, baby = baby, rows = buildGrowthRows(entries), units = units)
-                }
+                }.recoverTo(telemetry) { GrowthState(loaded = true, baby = baby) }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), GrowthState())

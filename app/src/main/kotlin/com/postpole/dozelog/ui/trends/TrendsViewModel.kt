@@ -16,6 +16,7 @@ import com.postpole.dozelog.telemetry.AllowedEvent
 import com.postpole.dozelog.telemetry.AllowedParam
 import com.postpole.dozelog.telemetry.LimitParam
 import com.postpole.dozelog.telemetry.Telemetry
+import com.postpole.dozelog.ui.recoverTo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -138,7 +139,11 @@ class TrendsViewModel internal constructor(
     val state: StateFlow<TrendsState> = currentBaby.selection
         .flatMapLatest { selection ->
             val baby = selection.current
-            if (baby == null) flowOf(TrendsState(loaded = true)) else babyState(baby, settings.volumeUnit)
+            if (baby == null) {
+                flowOf(TrendsState(loaded = true))
+            } else {
+                babyState(baby, settings.volumeUnit).recoverTo(telemetry) { TrendsState(loaded = true, baby = baby) }
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), TrendsState())
 
