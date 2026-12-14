@@ -56,12 +56,13 @@ class NotificationPermissionTest {
 
     @Test fun neverAtLaunch_theFlagStartsFalse_andOnlyTheTimerScreenAsks() = runBlocking {
         assertFalse(settings().notifPermissionAsked.first())
-        // The request lives in the timer host; the launch path (Application, MainActivity, nav host) never asks.
+        // The request lives in the timer host and, on an explicit tap, the Settings feed reminder switch;
+        // the launch path (Application, MainActivity, nav host) never asks.
         val main = File("src/main/kotlin/com/postpole/dozelog")
         val askers = main.walkTopDown().filter { it.extension == "kt" }
             .filter { f -> f.readText().lines().any { it.trim().let { l -> !l.startsWith("//") && !l.startsWith("*") && "POST_NOTIFICATIONS" in l && "launch" in l } } }
             .map { it.name }.toList()
-        assertEquals(listOf("TimerHost.kt"), askers)
+        assertEquals(listOf("SettingsScreen.kt", "TimerHost.kt"), askers.sorted())
     }
 
     @Test fun denied_theTimerStillRuns_andTheCardShows() = runBlocking {

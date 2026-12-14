@@ -81,6 +81,15 @@
     <string name="theme_system">System default</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="settings_section_reminders">Reminders</string>
+    <string name="settings_feed_reminder">Feed reminder</string>
+    <string name="settings_feed_reminder_hint">A notification after the last logged feed</string>
+    <string name="feed_reminder_denied">Notifications are off, so the feed reminder can\'t be turned on. Allow notifications for this app in your device settings.</string>
+    <string name="feed_reminder_interval_title">Remind me after</string>
+    <string name="feed_reminder_interval_value">%1$s hours</string>
+    <string name="feed_reminder_interval_free_hint">%1$s hours. Choose another interval with Pro.</string>
+    <string name="channel_feed_reminder">Feed reminder</string>
+    <string name="feed_reminder_notification">Time to check on feeding</string>
     <string name="settings_dynamic_color">Dynamic colour</string>
     <string name="settings_dynamic_color_unsupported">Requires Android 12 or newer</string>
     <string name="settings_version">App version</string>

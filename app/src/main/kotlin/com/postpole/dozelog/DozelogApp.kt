@@ -15,6 +15,7 @@ import com.postpole.dozelog.ads.ProPromptCoordinator
 import com.postpole.dozelog.ads.SessionTracker
 import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.data.PurgeJob
+import com.postpole.dozelog.reminders.FeedReminderScheduler
 import com.postpole.dozelog.telemetry.AllowedEvent
 import com.postpole.dozelog.telemetry.Breadcrumb
 import com.postpole.dozelog.telemetry.FatalCrashSanitizer
@@ -42,6 +43,7 @@ class DozelogApp : Application() {
     @Inject lateinit var interstitials: InterstitialController
     @Inject lateinit var proPrompts: ProPromptCoordinator
     @Inject lateinit var timerNotifier: TimerNotifier
+    @Inject lateinit var feedReminders: FeedReminderScheduler
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -56,6 +58,8 @@ class DozelogApp : Application() {
         proPrompts.start()
         // Re-posts the timer notifications on every timer write, and once now (process restart).
         timerNotifier.start(appScope)
+        // Keeps the feed reminder alarms in step with the feeds, the setting and Pro.
+        feedReminders.start(appScope)
         appScope.launch { sessionTracker.startSession() }
         logLaunch()
         purgeTombstones()
