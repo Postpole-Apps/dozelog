@@ -6,7 +6,9 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.postpole.dozelog.data.HOUR
 import com.postpole.dozelog.data.MIN
 import com.postpole.dozelog.data.T0
@@ -39,9 +41,10 @@ class HistoryScreenTest {
         state: HistoryState,
         onEdit: (HistoryItem) -> Unit = {},
         onDelete: (HistoryItem) -> Unit = {},
+        onLogAgain: (HistoryItem) -> Unit = {},
     ) = rule.setContent {
         DozelogTheme(darkTheme = false) {
-            HistoryContent(state, ZoneOffset.UTC, PaddingValues(), onEdit, onDelete)
+            HistoryContent(state, ZoneOffset.UTC, PaddingValues(), onEdit, onDelete, onLogAgain = onLogAgain)
         }
     }
 
@@ -101,6 +104,27 @@ class HistoryScreenTest {
         rule.onAllNodesWithContentDescription("More options").onFirst().performClick()
         rule.onNodeWithText("Delete").performClick()
         assertEquals("bottle", deleted)
+    }
+
+    @Test
+    fun longPressingARepeatableRowLogsItAgainWithoutEditing() {
+        var edited = false
+        val logged = mutableListOf<String>()
+        show(
+            stateOf(
+                logEntry("bottle", type = EntryType.BOTTLE, startAt = T0, amountMl = 120.0),
+                logEntry("feed", type = EntryType.BREAST, startAt = T0 - HOUR, endAt = T0 - 40 * MIN),
+            ),
+            onEdit = { edited = true },
+            onLogAgain = { logged += it.id },
+        )
+        rule.onNodeWithText("08:00 · 120 ml").performTouchInput { longClick() }
+        assertEquals(listOf("bottle"), logged)
+        assertEquals(false, edited)
+
+        // Timer-type rows have no long-press action.
+        rule.onNodeWithText("07:00–07:20 · 20m").performTouchInput { longClick() }
+        assertEquals(listOf("bottle"), logged)
     }
 
     @Test

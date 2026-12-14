@@ -21,6 +21,7 @@
     <string name="history_empty_body">Entries you log on Today show up here.</string>
     <string name="history_deleted">Deleted</string>
     <string name="history_delete">Delete</string>
+    <string name="history_log_again">Log again</string>
     <string name="history_running">Running</string>
     <string name="history_day_totals">Feeds %1$d · Sleep %2$s</string>
     <string name="trends_empty_title">No trends yet</string>

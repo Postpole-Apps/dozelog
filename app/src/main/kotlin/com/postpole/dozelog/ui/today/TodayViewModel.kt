@@ -26,6 +26,7 @@ import com.postpole.dozelog.data.id.newId
 import com.postpole.dozelog.domain.format.formatClockTime
 import com.postpole.dozelog.domain.format.formatDuration
 import com.postpole.dozelog.domain.quicklog.StartTime
+import com.postpole.dozelog.domain.quicklog.repeatedEntry
 import com.postpole.dozelog.domain.totals.DayTotals
 import com.postpole.dozelog.domain.totals.TotalsEngine
 import com.postpole.dozelog.domain.units.UnitPrefs
@@ -352,17 +353,9 @@ class TodayViewModel @Inject constructor(
      */
     fun logAgain(source: LogEntry) {
         val type = SavedType.entries.firstOrNull { it.name == source.type.name } ?: return
-        if (source.type !in REPEATABLE) return
         val baby = state.value.baby ?: return
-        val nowInstant = clock.instant()
-        val ms = nowInstant.toEpochMilli()
-        val id = newId(clock, random)
-        val entry = source.copy(
-            id = id, babyId = baby.id, startAt = ms, endAt = ms,
-            zoneOffsetMin = zone.rules.getOffset(nowInstant).totalSeconds / SECONDS_PER_MINUTE,
-            createdAt = ms, updatedAt = ms, deviceId = "", deleted = false,
-        )
-        launchSave(type, id, growth = false) { entries.insert(entry) }
+        val entry = repeatedEntry(source, baby.id, clock, zone, random) ?: return
+        launchSave(type, entry.id, growth = false) { entries.insert(entry) }
     }
 
     private fun saveEntry(
@@ -440,7 +433,6 @@ class TodayViewModel @Inject constructor(
     }
 
     private companion object {
-        val REPEATABLE = setOf(EntryType.BOTTLE, EntryType.DIAPER, EntryType.SOLIDS, EntryType.NOTE)
         const val HISTORY_DAYS = 7L
         const val SECONDS_PER_MINUTE = 60
         const val STOP_TIMEOUT_MS = 5_000L

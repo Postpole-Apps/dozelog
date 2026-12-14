@@ -10,12 +10,15 @@ import com.postpole.dozelog.data.db.Baby
 import com.postpole.dozelog.data.db.BottleContent
 import com.postpole.dozelog.data.db.BreastSegment
 import com.postpole.dozelog.data.db.DiaperKind
+import com.postpole.dozelog.data.db.EntryType
 import com.postpole.dozelog.data.db.GrowthEntry
 import com.postpole.dozelog.data.db.LogEntry
 import com.postpole.dozelog.domain.quicklog.StartTime
+import com.postpole.dozelog.domain.quicklog.repeatedEntry
 import com.postpole.dozelog.domain.totals.DayTotals
 import com.postpole.dozelog.domain.totals.TotalsEngine
 import com.postpole.dozelog.domain.units.UnitPrefs
+import com.postpole.dozelog.telemetry.AllowedEvent
 import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.ui.quicklog.QuickLogEnv
 import com.postpole.dozelog.ui.today.TimeFormatProvider
@@ -39,6 +42,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import javax.inject.Inject
+import kotlin.random.Random
 
 /** One row of History: a log entry or a growth entry. */
 sealed interface HistoryItem {
@@ -80,6 +84,9 @@ sealed interface HistoryEvent {
     /** A row was soft-deleted: the UI shows "Deleted" with Undo. */
     data class Deleted(val id: String, val growth: Boolean) : HistoryEvent
 
+    /** "Log again" wrote a copy: the UI shows "<type> saved" with Undo, as Today does. */
+    data class LoggedAgain(val id: String, val type: EntryType) : HistoryEvent
+
     data object UpdateFailed : HistoryEvent
 }
 
@@ -119,6 +126,7 @@ class HistoryViewModel @Inject constructor(
     private val clock: Clock,
     private val zone: ZoneId,
     private val timeFormat: TimeFormatProvider,
+    private val random: Random,
 ) : ViewModel() {
 
     private val unitPrefs: Flow<UnitPrefs> =
@@ -235,6 +243,42 @@ class HistoryViewModel @Inject constructor(
                 return@launch
             }
             _events.send(HistoryEvent.Deleted(item.id, growth = item is HistoryItem.Growth))
+        }
+    }
+
+    /**
+     * "Log again" from a row: one new entry with the row's type and details, started now. Only bottle, diaper,
+     * solids and note rows repeat. Emits [HistoryEvent.LoggedAgain] so the UI can offer Undo.
+     */
+    fun logAgain(item: HistoryItem) {
+        val source = (item as? HistoryItem.Log)?.takeIf { !it.running }?.entry ?: return
+        val baby = state.value.baby ?: return
+        val entry = repeatedEntry(source, baby.id, clock, zone, random) ?: return
+        viewModelScope.launch {
+            try {
+                entries.insert(entry)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                telemetry.recordNonFatal(e)
+                _events.send(HistoryEvent.UpdateFailed)
+                return@launch
+            }
+            telemetry.log(AllowedEvent.ENTRY_SAVED)
+            _events.send(HistoryEvent.LoggedAgain(entry.id, entry.type))
+        }
+    }
+
+    /** Soft-deletes the copy that [logged] made. */
+    fun undo(logged: HistoryEvent.LoggedAgain) {
+        viewModelScope.launch {
+            try {
+                entries.softDelete(logged.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                telemetry.recordNonFatal(e)
+            }
         }
     }
 

@@ -2,7 +2,7 @@ package com.postpole.dozelog.ui.history
 
 import android.content.res.Resources
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +54,7 @@ import com.postpole.dozelog.data.db.EntryType
 import com.postpole.dozelog.data.db.LogEntry
 import com.postpole.dozelog.domain.format.formatClockTime
 import com.postpole.dozelog.domain.format.formatDuration
+import com.postpole.dozelog.domain.quicklog.REPEATABLE_TYPES
 import com.postpole.dozelog.domain.totals.TotalsEngine
 import com.postpole.dozelog.domain.units.UnitPrefs
 import com.postpole.dozelog.domain.units.formatLength
@@ -101,6 +102,19 @@ fun HistoryScreen(contentPadding: PaddingValues = PaddingValues(), viewModel: Hi
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.undo(event)
                 }
+                is HistoryEvent.LoggedAgain -> {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(
+                        message = resources.getString(
+                            R.string.saved_format,
+                            resources.getString(SavedType.valueOf(event.type.name).labelRes),
+                        ),
+                        actionLabel = resources.getString(R.string.undo),
+                        withDismissAction = false,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.undo(event)
+                }
             }
         }
     }
@@ -113,6 +127,7 @@ fun HistoryScreen(contentPadding: PaddingValues = PaddingValues(), viewModel: Hi
                 contentPadding = contentPadding,
                 onEdit = { editing = it },
                 onDelete = viewModel::delete,
+                onLogAgain = viewModel::logAgain,
             )
         }
         SnackbarHost(
@@ -156,7 +171,10 @@ fun HistoryItem.editable(): Boolean = when (this) {
     is HistoryItem.Log -> !running && entry.type in EDITABLE_TYPES
 }
 
-private val EDITABLE_TYPES = setOf(EntryType.BOTTLE, EntryType.DIAPER, EntryType.SOLIDS, EntryType.NOTE)
+/** True when a long-press logs the row again: bottle, diaper, solids and note rows that are not running. */
+fun HistoryItem.repeatable(): Boolean = this is HistoryItem.Log && !running && entry.type in REPEATABLE_TYPES
+
+private val EDITABLE_TYPES =setOf(EntryType.BOTTLE, EntryType.DIAPER, EntryType.SOLIDS, EntryType.NOTE)
 
 /** The list, or the empty state without entries. Stateless, so it can be shown without a view model. */
 @Composable
@@ -167,6 +185,7 @@ fun HistoryContent(
     onEdit: (HistoryItem) -> Unit,
     onDelete: (HistoryItem) -> Unit,
     modifier: Modifier = Modifier,
+    onLogAgain: (HistoryItem) -> Unit = {},
 ) {
     if (state.days.isEmpty()) {
         EmptyState(
@@ -185,7 +204,7 @@ fun HistoryContent(
         state.days.forEach { day ->
             item(key = "day-${day.day}") { DayHeader(day) }
             items(day.items, key = { it.id }) { item ->
-                HistoryRow(item, state.units, state.is24Hour, zone, onEdit, onDelete)
+                HistoryRow(item, state.units, state.is24Hour, zone, onEdit, onDelete, onLogAgain)
             }
         }
     }
@@ -214,6 +233,7 @@ private fun HistoryRow(
     zone: ZoneId,
     onEdit: (HistoryItem) -> Unit,
     onDelete: (HistoryItem) -> Unit,
+    onLogAgain: (HistoryItem) -> Unit,
 ) {
     val resources = LocalContext.current.resources
     val running = (item as? HistoryItem.Log)?.running == true
@@ -246,6 +266,7 @@ private fun HistoryRow(
             summary = historySummary(resources, item, units, is24Hour, zone),
             onEdit = onEdit,
             onDelete = onDelete,
+            onLogAgain = onLogAgain,
             running = running,
         )
     }
@@ -258,6 +279,7 @@ private fun RowContent(
     summary: String,
     onEdit: (HistoryItem) -> Unit,
     onDelete: (HistoryItem) -> Unit,
+    onLogAgain: (HistoryItem) -> Unit,
     running: Boolean,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -265,7 +287,18 @@ private fun RowContent(
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
-            .then(if (item.editable()) Modifier.clickable(role = Role.Button) { onEdit(item) } else Modifier)
+            .then(
+                if (item.editable()) {
+                    Modifier.combinedClickable(
+                        role = Role.Button,
+                        onLongClickLabel = if (item.repeatable()) stringResource(R.string.history_log_again) else null,
+                        onLongClick = if (item.repeatable()) ({ onLogAgain(item) }) else null,
+                        onClick = { onEdit(item) },
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .heightIn(min = Sizes.listRowMin)
             .padding(start = Sizes.screenMargin, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
