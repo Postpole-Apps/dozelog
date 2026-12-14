@@ -41,9 +41,11 @@
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
     <string name="pro_features_title">Unlock everything</string>
-    <string name="pro_feature_1">Feature one (placeholder)</string>
-    <string name="pro_feature_2">Feature two (placeholder)</string>
-    <string name="pro_feature_3">Feature three (placeholder)</string>
+    <string name="pro_owned_title">You have Pro</string>
+    <string name="pro_feature_trends">See Trends for 30 days, 90 days and all time, not just 7 days.</string>
+    <string name="pro_feature_babies">Keep more than 2 active babies.</string>
+    <string name="pro_feature_ads">Hide ads in the app.</string>
+    <string name="pro_feature_data">Your data is stored on your device.</string>
     <string name="pro_buy">Buy Pro — %1$s</string>
     <string name="pro_loading">Loading price…</string>
     <string name="pro_unavailable">Pro isn\'t available right now. Please try again later.</string>
