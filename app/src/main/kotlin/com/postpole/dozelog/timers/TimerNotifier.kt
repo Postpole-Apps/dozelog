@@ -28,6 +28,7 @@ import com.postpole.dozelog.domain.timer.TimerSnapshot
 import com.postpole.dozelog.telemetry.CrashKey
 import com.postpole.dozelog.telemetry.Telemetry
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -58,18 +59,68 @@ class TimerNotifier @Inject constructor(
     /** Re-posts whenever a timer or the set of active babies changes. Call once from the Application. */
     fun start(scope: CoroutineScope) {
         scope.launch {
-            combine(timers.observeRunning(), babies.observeActive()) { running, active -> running to active }
-                .collect { (running, active) -> render(running, active) }
+            try {
+                combine(timers.observeRunning(), babies.observeActive()) { running, active -> running to active }
+                    .collect { (running, active) -> safely { render(running, active) } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                report(e)
+            }
         }
     }
 
-    /** Re-posts from the current database state (foreground, boot, app update). */
+    /**
+     * Re-posts from the current database state (foreground, boot, app update). Never throws. A timer whose baby
+     * was deleted or archived is closed without writing an entry, and its notification is cancelled.
+     */
     suspend fun refresh() {
-        render(timers.observeRunning().first(), babies.observeActive().first())
+        try {
+            val active = babies.observeActive().first()
+            val activeIds = active.mapTo(HashSet()) { it.id }
+            val (live, orphaned) = timers.observeRunning().first().partition { it.babyId in activeIds }
+            orphaned.forEach { closeOrphan(it.id) }
+            render(live, active)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            report(e)
+        }
     }
 
+    private suspend fun closeOrphan(entryId: String) {
+        try {
+            timers.discard(entryId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            report(e)
+        }
+        cancel(entryId)
+    }
+
+    /** Never throws: a blocked cancel must not crash a broadcast. */
     fun cancel(entryId: String) {
-        NotificationManagerCompat.from(context).cancel(notificationId(entryId))
+        safely { NotificationManagerCompat.from(context).cancel(notificationId(entryId)) }
+    }
+
+    /** Reports a sanitized non-fatal (class name and stack only; the message is never sent). */
+    fun report(e: Throwable) {
+        try {
+            telemetry.recordNonFatal(e)
+        } catch (_: Exception) {
+            // Reporting must never be the thing that crashes.
+        }
+    }
+
+    private inline fun safely(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            report(e)
+        }
     }
 
     fun render(running: List<TimerSnapshot>, activeBabies: List<Baby>) = synchronized(lock) {
@@ -95,7 +146,14 @@ class TimerNotifier @Inject constructor(
         val permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
-        if (permitted && manager.areNotificationsEnabled()) manager.notify(id, notification)
+        // Denied permission is not an error: the timer keeps running and shows on Today.
+        if (permitted && manager.areNotificationsEnabled()) {
+            try {
+                manager.notify(id, notification)
+            } catch (e: SecurityException) {
+                report(e)
+            }
+        }
     }
 
     fun ensureChannel() {

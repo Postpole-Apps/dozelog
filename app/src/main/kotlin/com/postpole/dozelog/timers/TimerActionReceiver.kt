@@ -3,15 +3,17 @@ package com.postpole.dozelog.timers
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.postpole.dozelog.data.BabyRepository
 import com.postpole.dozelog.data.TimerRepository
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
@@ -25,10 +27,30 @@ import javax.inject.Singleton
 class TimerActionHandler @Inject constructor(
     private val timers: TimerRepository,
     private val notifier: TimerNotifier,
+    private val babies: BabyRepository,
 ) {
+    /** Never throws (except cancellation): a failure is reported as a sanitized non-fatal and the broadcast ends cleanly. */
     suspend fun handle(action: String?, entryId: String?) {
+        try {
+            run(action, entryId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            notifier.report(e)
+        }
+    }
+
+    private suspend fun run(action: String?, entryId: String?) {
         if (entryId == null) return
-        if (timers.snapshot(entryId) == null) {
+        val snapshot = timers.snapshot(entryId)
+        if (snapshot == null) {
+            notifier.cancel(entryId)
+            return
+        }
+        if (action !in HANDLED_ACTIONS) return
+        if (babies.observeActive().first().none { it.id == snapshot.babyId }) {
+            // Deleted or archived baby: close the timer without an entry.
+            timers.discard(entryId)
             notifier.cancel(entryId)
             return
         }
@@ -43,6 +65,14 @@ class TimerActionHandler @Inject constructor(
             else -> return
         }
         notifier.refresh()
+    }
+
+    private companion object {
+        val HANDLED_ACTIONS = setOf(
+            TimerActionReceiver.ACTION_SWITCH,
+            TimerActionReceiver.ACTION_TOGGLE_PAUSE,
+            TimerActionReceiver.ACTION_STOP,
+        )
     }
 }
 
@@ -61,18 +91,22 @@ interface TimerReceiverEntryPoint {
 /** Notification buttons: Switch side, Pause/Resume and Stop & save. Not exported; the intents are explicit and immutable. */
 class TimerActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val handler = EntryPointAccessors.fromApplication(context.applicationContext, TimerReceiverEntryPoint::class.java).actionHandler()
-        val action = intent.action
-        val entryId = intent.getStringExtra(EXTRA_ENTRY_ID)
         val pending = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
-            try {
-                withTimeout(GO_ASYNC_BOUND_MS) { handler.handle(action, entryId) }
-            } catch (_: TimeoutCancellationException) {
-                // The broadcast must finish inside its window; the next timer write re-posts the notification.
-            } finally {
-                pending.finish()
+        try {
+            val handler = EntryPointAccessors.fromApplication(context.applicationContext, TimerReceiverEntryPoint::class.java).actionHandler()
+            val action = intent.action
+            val entryId = intent.getStringExtra(EXTRA_ENTRY_ID)
+            CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                try {
+                    withTimeout(GO_ASYNC_BOUND_MS) { handler.handle(action, entryId) }
+                } catch (_: Exception) {
+                    // Timeout or anything the handler did not catch: end cleanly; the next timer write re-posts.
+                } finally {
+                    pending?.finish()
+                }
             }
+        } catch (_: Exception) {
+            pending?.finish()
         }
     }
 

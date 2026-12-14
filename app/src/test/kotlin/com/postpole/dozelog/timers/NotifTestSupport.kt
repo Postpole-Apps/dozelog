@@ -20,7 +20,7 @@ class NotifEnv(dir: File, babyNames: List<String> = listOf("Zoe")) : AutoCloseab
     private val telemetry = GuardedTelemetry(sink, debug = true)
     val timers = env.timerRepo(telemetry)
     val notifier = TimerNotifier(context, timers, env.babies, telemetry, env.clock)
-    val actions = TimerActionHandler(timers, notifier)
+    val actions = TimerActionHandler(timers, notifier, env.babies)
     val restore = TimerRestoreHandler(notifier)
     val manager: NotificationManager = context.getSystemService(NotificationManager::class.java)
 
