@@ -76,6 +76,7 @@ class HistoryViewModelTest {
             clock = e.clock,
             zone = zone,
             timeFormat = TimeFormatProvider { true },
+            random = kotlin.random.Random(1),
         ).also { scope.launch { it.state.collect {} } }
     }
 
@@ -209,6 +210,43 @@ class HistoryViewModelTest {
 
         v.undo(event)
         v.waitFor { it.ids() == listOf("g") }
+    }
+
+    @Test
+    fun logAgainAddsOneCopyStartedNowAndUndoRemovesIt() {
+        val v = vm()
+        val original = logEntry("b1", startAt = T0 - 3 * HOUR, amountMl = 120.0).copy(bottleContent = BottleContent.FORMULA, note = "slow")
+        runBlocking { env!!.entries.insert(original) }
+        v.waitFor { it.ids() == listOf("b1") }
+
+        v.logAgain(v.state.value.days.single().items.single())
+        val event = runBlocking { v.events.first() } as HistoryEvent.LoggedAgain
+        assertEquals(EntryType.BOTTLE, event.type)
+        v.waitFor { it.ids().size == 2 }
+
+        val copy = v.state.value.days.single().items.map { (it as HistoryItem.Log).entry }.single { it.id == event.id }
+        assertEquals(T0, copy.startAt)
+        assertEquals(T0, copy.endAt)
+        assertEquals(120.0, copy.amountMl)
+        assertEquals(BottleContent.FORMULA, copy.bottleContent)
+        assertEquals("slow", copy.note)
+        assertEquals(original.babyId, copy.babyId)
+
+        v.undo(event)
+        v.waitFor { it.ids() == listOf("b1") }
+    }
+
+    @Test
+    fun logAgainIgnoresTimerTypesRunningRowsAndGrowth() {
+        val v = vm()
+        runBlocking {
+            env!!.entries.insert(logEntry("feed", type = EntryType.BREAST, startAt = T0 - HOUR, endAt = T0 - 40 * MIN))
+            env!!.entries.insert(logEntry("run", type = EntryType.SLEEP, startAt = T0 - 5 * MIN, endAt = null))
+            env!!.growthRepo.insert(growth("g").copy(measuredAt = T0 - 2 * HOUR))
+        }
+        v.waitFor { it.ids().size == 3 }
+        v.state.value.days.single().items.forEach { v.logAgain(it) }
+        assertEquals(3, v.state.value.ids().size)
     }
 
     @Test

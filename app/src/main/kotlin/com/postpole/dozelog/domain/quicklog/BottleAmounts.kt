@@ -32,5 +32,23 @@ object BottleAmounts {
         }
     }
 
+    const val MAX_CHIPS = 3
+
+    /**
+     * The chips: up to [MAX_CHIPS] distinct amounts from [newestFirst] (ml), newest first. Two amounts are the
+     * same when they show the same in [unit] (two decimals, as the stepper shows them). Non-positive and
+     * non-finite values are skipped. Each chip keeps its canonical ml.
+     */
+    fun recentChips(newestFirst: List<Double>, unit: VolumeUnit): List<Double> {
+        val seen = HashSet<Long>()
+        val out = ArrayList<Double>(MAX_CHIPS)
+        for (ml in newestFirst) {
+            if (out.size == MAX_CHIPS) break
+            if (!ml.isFinite() || ml <= 0.0) continue
+            if (seen.add(Math.round(unit.fromMl(ml) * 100))) out += ml
+        }
+        return out
+    }
+
     fun canSave(ml: Double): Boolean = ml > 0.0
 }

@@ -80,6 +80,7 @@ class ScreenFlowFailureTest {
             clock = e.clock,
             zone = ZoneOffset.UTC,
             timeFormat = TimeFormatProvider { true },
+            random = kotlin.random.Random(1),
         )
         scope.launch { vm.state.collect {} }
         runBlocking { until { vm.state.value.loaded } }

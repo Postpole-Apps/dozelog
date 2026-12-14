@@ -26,6 +26,7 @@ import com.postpole.dozelog.data.id.newId
 import com.postpole.dozelog.domain.format.formatClockTime
 import com.postpole.dozelog.domain.format.formatDuration
 import com.postpole.dozelog.domain.quicklog.StartTime
+import com.postpole.dozelog.domain.quicklog.repeatedEntry
 import com.postpole.dozelog.domain.totals.DayTotals
 import com.postpole.dozelog.domain.totals.TotalsEngine
 import com.postpole.dozelog.domain.units.UnitPrefs
@@ -117,6 +118,8 @@ data class TodayState(
         com.postpole.dozelog.domain.units.LengthUnit.CM,
     ),
     val lastBottleMl: Double? = null,
+    /** Amounts (ml) of this baby's latest bottles, newest first, with repeats. The sheet turns them into chips. */
+    val recentBottleMl: List<Double> = emptyList(),
     /** This baby's running or paused timers: one card each. */
     val timers: List<TimerSnapshot> = emptyList(),
 )
@@ -156,6 +159,7 @@ fun buildTodayState(
     lastBottleMl: Double?,
     locale: java.util.Locale = java.util.Locale.getDefault(),
     timers: List<TimerSnapshot> = emptyList(),
+    recentBottleMl: List<Double> = emptyList(),
 ): TodayState {
     val day = now.atZone(zone).toLocalDate()
     val feedTimerRunning = entries.any { it.type == EntryType.BREAST && it.endAt == null }
@@ -187,6 +191,7 @@ fun buildTodayState(
         firstRun = entryCount == 0,
         units = units,
         lastBottleMl = lastBottleMl,
+        recentBottleMl = recentBottleMl,
         timers = timers,
     )
 }
@@ -252,14 +257,17 @@ class TodayViewModel @Inject constructor(
             val inputs = combine(
                 entries.observeRange(baby.id, from, to),
                 entries.countForBaby(baby.id),
-                entries.lastBottleMl(baby.id),
+                combine(entries.lastBottleMl(baby.id), entries.recentBottleAmounts(baby.id)) { last, recent -> last to recent },
                 unitPrefs,
                 timers.observeRunning(baby.id),
-            ) { slice, count, lastMl, units, running -> Inputs(slice.entries, slice.segments, count, lastMl, units, running) }
+            ) { slice, count, bottles, units, running ->
+                Inputs(slice.entries, slice.segments, count, bottles.first, bottles.second, units, running)
+            }
             combine(inputs, now) { i, at ->
                 buildTodayState(
                     baby, babies, i.entries, i.segments, at, zone, timeFormat.is24Hour(), i.count, i.units, i.lastMl,
                     timers = i.timers,
+                    recentBottleMl = i.recentMl,
                 )
             }
         }
@@ -269,6 +277,7 @@ class TodayViewModel @Inject constructor(
         val segments: List<com.postpole.dozelog.data.db.BreastSegment>,
         val count: Int,
         val lastMl: Double?,
+        val recentMl: List<Double>,
         val units: UnitPrefs,
         val timers: List<TimerSnapshot>,
     )
@@ -336,6 +345,18 @@ class TodayViewModel @Inject constructor(
 
     fun saveNote(text: String, start: StartTime) =
         saveEntry(SavedType.NOTE, EntryType.NOTE, start, text) { it }
+
+    /**
+     * "Log again": one new entry with [source]'s type and details, started now. It goes through the normal
+     * save path, so the usual saved event (and its Undo) follows. Only bottle, diaper, solids and note entries
+     * repeat; timers and growth do not.
+     */
+    fun logAgain(source: LogEntry) {
+        val type = SavedType.entries.firstOrNull { it.name == source.type.name } ?: return
+        val baby = state.value.baby ?: return
+        val entry = repeatedEntry(source, baby.id, clock, zone, random) ?: return
+        launchSave(type, entry.id, growth = false) { entries.insert(entry) }
+    }
 
     private fun saveEntry(
         type: SavedType,
