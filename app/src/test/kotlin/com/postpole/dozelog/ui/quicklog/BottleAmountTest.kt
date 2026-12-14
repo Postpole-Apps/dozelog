@@ -1,6 +1,8 @@
 package com.postpole.dozelog.ui.quicklog
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -103,6 +105,57 @@ class BottleAmountTest {
         rule.onNodeWithText("Save").assertIsEnabled().performClick()
         rule.waitForIdle()
         assertEquals(20.0, saved!!, 1e-9)
+    }
+
+    @Test
+    fun chipsAreDistinctNewestFirstAndMaxThree() {
+        val recent = listOf(90.0, 120.0, 90.0, 60.0, 150.0)
+        assertEquals(listOf(90.0, 120.0, 60.0), BottleAmounts.recentChips(recent, VolumeUnit.ML))
+        assertEquals(emptyList<Double>(), BottleAmounts.recentChips(emptyList(), VolumeUnit.ML))
+        assertEquals(listOf(30.0), BottleAmounts.recentChips(listOf(0.0, -5.0, Double.NaN, 30.0), VolumeUnit.ML))
+    }
+
+    @Test
+    fun chipsAreDistinctInThePreferredUnit() {
+        val four = VolumeUnit.US_FL_OZ.toMl(4.0)
+        // 118.3 ml and 4 fl oz (118.29 ml) read the same in fl oz, so only the newest shows.
+        val chips = BottleAmounts.recentChips(listOf(118.3, four, 60.0), VolumeUnit.US_FL_OZ)
+        assertEquals(listOf(118.3, 60.0), chips)
+        assertEquals(3, BottleAmounts.recentChips(listOf(118.3, four, 60.0), VolumeUnit.ML).size)
+    }
+
+    @Test
+    fun tappingAChipFillsTheAmountAndTheKeypadStaysTheFallback() {
+        var saved: Double? = null
+        rule.setContent {
+            DozelogTheme(darkTheme = false) {
+                BottleSheet(
+                    env, VolumeUnit.ML, lastBottleMl = null, onDismiss = {}, recentMl = listOf(90.0, 120.0, 90.0, 60.0, 150.0),
+                    onSave = { _, ml, _, _ -> saved = ml },
+                )
+            }
+        }
+        rule.onNodeWithText("90 ml").assertExists()
+        rule.onNodeWithText("120 ml").assertExists()
+        rule.onNodeWithText("60 ml").assertExists()
+        rule.onNodeWithText("150 ml").assertDoesNotExist()
+        rule.onNodeWithText("60 ml").performClick()
+        rule.onNodeWithText("60").assertExists()
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Save").assertIsEnabled().performClick()
+        rule.waitForIdle()
+        assertEquals(70.0, saved!!, 1e-9)
+    }
+
+    @Test
+    fun withoutHistoryNoChipsAppear() {
+        rule.setContent {
+            DozelogTheme(darkTheme = false) {
+                BottleSheet(env, VolumeUnit.ML, lastBottleMl = null, onDismiss = {}, onSave = { _, _, _, _ -> })
+            }
+        }
+        rule.onNodeWithText("120").assertExists()
+        rule.onAllNodes(hasText(" ml", substring = true)).assertCountEquals(0)
     }
 
     @Test

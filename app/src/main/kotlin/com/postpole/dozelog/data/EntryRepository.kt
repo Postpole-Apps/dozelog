@@ -118,6 +118,10 @@ class EntryRepository @Inject constructor(
     /** The amount of this baby's most recent bottle, or null without one. */
     fun lastBottleMl(babyId: String): Flow<Double?> = entries.observeLastBottleMl(babyId)
 
+    /** The amounts (ml) of this baby's latest active bottles, newest first, with repeats. Feeds the quick-log chips. */
+    fun recentBottleAmounts(babyId: String, limit: Int = RECENT_BOTTLE_ROWS): Flow<List<Double>> =
+        entries.observeRecentBottleAmounts(babyId, limit)
+
     /** How many active entries this baby has, ever. */
     fun countForBaby(babyId: String): Flow<Int> = entries.observeCountForBaby(babyId)
 
@@ -140,5 +144,9 @@ class EntryRepository @Inject constructor(
             val perDay = starts.groupingBy { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }.eachCount()
             List(days) { perDay[first.plusDays(it.toLong())] ?: 0 }
         }
+    }
+
+    private companion object {
+        const val RECENT_BOTTLE_ROWS = 30
     }
 }

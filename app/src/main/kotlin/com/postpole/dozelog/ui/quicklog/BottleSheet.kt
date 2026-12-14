@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,6 +64,8 @@ fun BottleSheet(
     lastBottleMl: Double?,
     onDismiss: () -> Unit,
     initial: LogEntry? = null,
+    /** This baby's latest bottle amounts (ml), newest first. Up to 3 distinct ones show as chips (not when editing). */
+    recentMl: List<Double> = emptyList(),
     onSave: (content: BottleContent, amountMl: Double, start: StartTime, note: String?) -> Unit,
 ) {
     var content by rememberSaveable { mutableStateOf(initial?.bottleContent ?: BottleContent.FORMULA) }
@@ -92,6 +95,15 @@ fun BottleSheet(
             }
         }
         AmountStepper(amountMl, unit, onChange = { amountMl = it }, onEdit = { typing = true })
+        val chips = if (initial == null) BottleAmounts.recentChips(recentMl, unit) else emptyList()
+        if (chips.isNotEmpty()) {
+            val unitLabel = volumeUnitLabel(unit)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.CenterHorizontally)) {
+                chips.forEach { ml ->
+                    SuggestionChip(onClick = { amountMl = ml }, label = { Text("${amountText(ml, unit)} $unitLabel") })
+                }
+            }
+        }
         TimeRow(selected = start, onSelect = { start = it }, env = env)
         NoteField(note, { note = it })
     }

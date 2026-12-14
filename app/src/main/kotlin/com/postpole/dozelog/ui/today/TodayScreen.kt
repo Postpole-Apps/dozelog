@@ -192,7 +192,9 @@ fun TodayScreen(
                 started()
                 viewModel.saveDiaper(kind, start, note)
             }
-            QuickLog.BOTTLE -> BottleSheet(env, state.units.volume, state.lastBottleMl, onDismiss) { content, ml, start, note ->
+            QuickLog.BOTTLE -> BottleSheet(
+                env, state.units.volume, state.lastBottleMl, onDismiss, recentMl = state.recentBottleMl,
+            ) { content, ml, start, note ->
                 started()
                 viewModel.saveBottle(content, ml, start, note)
             }
