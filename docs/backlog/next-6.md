@@ -114,12 +114,12 @@ Notes for whoever files these:
 
 ## 5. Test coverage: Compose UI tests for Today, quick-log, timers and Pro gating
 
-**Problem.** The 95 test files cover domain logic and view models. Only a few Compose tests exist (`ProPromptUiTest`, `TimerScreenLayoutTest`, `GrowthScreenTest`), so most UI behaviour is untested: sheets can open with the wrong state, Undo can be missing and Pro-gated actions can be reachable by free users without any test failing.
+**Problem.** The 95 test files cover domain logic and view models. About ten Compose test files exist (for example `ProPromptUiTest`, `TimerScreenLayoutTest`, `GrowthScreenTest`, `HistoryScreenTest`, `SetupScreenTest`, `QuickLogDiaperTest`, `TrendsScreenTest`, `FloatingToolbarTest`), but they are narrow. Gaps remain, so some UI behaviour is untested: sheets can open with the wrong state, Undo can be missing and Pro-gated actions can be reachable by free users without any test failing.
 
 **Exact behaviour.**
 - Add Robolectric-backed Compose tests (`createComposeRule`, no device needed) under `app/src/test`, using fake repositories and a fake `Entitlements`.
 - Cover: Today with empty and filled data; opening the bottle, diaper, solids and note sheets and saving; the Undo snackbar after save and after delete; History long-press "log again"; the free-limit sheet when adding a third baby; a Pro-gated action for free vs Pro users (prompt vs action); timer card start, pause and stop.
-- Reuse the existing setup: `createComposeRule` with Robolectric, and `ui-test-junit4` / `ui-test-manifest` are already in `gradle/libs.versions.toml` and `app/build.gradle.kts`. Follow the pattern of `ProPromptUiTest`. Change the build files only if something is missing. No production code changes except `testTag`s or `Modifier.semantics` where a node cannot be found otherwise.
+- Reuse the existing setup: `createComposeRule` with Robolectric, and `ui-test-junit4` / `ui-test-manifest` are already in `gradle/libs.versions.toml` and `app/build.gradle.kts`. Follow the pattern of `ProPromptUiTest`. Before writing a test, check the existing files above and extend them rather than duplicating cases (the diaper sheet and History screen are already partly covered). Change the build files only if something is missing. No production code changes except `testTag`s or `Modifier.semantics` where a node cannot be found otherwise.
 - Tests are deterministic (no sleeps; use the test clock and idling).
 
 **Acceptance criteria.**
@@ -134,7 +134,7 @@ Notes for whoever files these:
 
 ## 6. First-run and empty-state polish: Setup, 18+ gate and permission rationale
 
-**Problem.** New parents decide in the first minute. The notification permission (needed for timers and feed reminders) is asked for without much context, the 18+ confirmation and Setup are only covered by view-model tests, and a denied permission leaves reminders silently off.
+**Problem.** New parents decide in the first minute. The notification permission (needed for timers and feed reminders) is asked for without much context, the 18+ confirmation and Setup have only a thin `SetupScreenTest` beside the view-model tests, and a denied permission leaves reminders silently off.
 
 **Exact behaviour.**
 - Ask for notification permission only at the moment it is needed (first timer start or first feed reminder turned on), with one short rationale line first. Use `NotificationPermissionPolicy` and do not ask again after the user has denied twice. Do not ask at launch.
