@@ -78,6 +78,7 @@ fun SettingsScreen(
     var showInterval by rememberSaveable { mutableStateOf(false) }
     var showTheme by rememberSaveable { mutableStateOf(false) }
     var showReport by rememberSaveable { mutableStateOf(false) }
+    var showExport by rememberSaveable { mutableStateOf(false) }
 
     val messages = rememberEventMessages()
     LaunchedEffect(viewModel) {
@@ -178,6 +179,11 @@ fun SettingsScreen(
                 },
             )
             ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_export_data)) },
+                supportingContent = { Text(stringResource(R.string.settings_export_data_hint)) },
+                modifier = Modifier.clickable { if (isPro) showExport = true else onOpenPro() },
+            )
+            ListItem(
                 headlineContent = { Text(stringResource(R.string.pro_restore)) },
                 modifier = Modifier.clickable(onClick = viewModel::restore),
             )
@@ -227,6 +233,7 @@ fun SettingsScreen(
     }
 
     if (showReport && isPro) ReportOptionsSheet(onDismiss = { showReport = false })
+    if (showExport && isPro) ExportOptionsSheet(onDismiss = { showExport = false })
 
     if (showInterval && isPro) {
         ChoiceDialog(title = R.string.feed_reminder_interval_title, onDismiss = { showInterval = false }) {

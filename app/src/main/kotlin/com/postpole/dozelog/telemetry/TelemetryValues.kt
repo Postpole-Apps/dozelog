@@ -24,6 +24,10 @@ enum class ExportFormat(override val wire: String) : TelemetryValue {
     CSV("csv"), PDF("pdf"),
 }
 
+enum class ExportRangeParam(override val wire: String) : TelemetryValue {
+    LAST_7_DAYS("last_7_days"), LAST_30_DAYS("last_30_days"), ALL("all"),
+}
+
 enum class LimitParam(override val wire: String) : TelemetryValue {
     BABIES("babies"), TRENDS_RANGE("trends_range"), PDF("pdf"), WIDGETS("widgets"), CUSTOM_TYPES("custom_types"),
 }
