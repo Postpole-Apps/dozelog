@@ -1,156 +1,165 @@
 # Backlog: next 6 build issues
 
-Written from the code on `main` (up to PR #57) and the README. This replaces the earlier `next-6.md`, whose items (PDF report, crash-safety, quick-log polish, README) have shipped. Widget/Quick Settings, CSV and daily summary specs live in `next-6a.md` or in open issues and are not repeated here.
+Written from the code on `main` (up to PR #70) and the README. This replaces the earlier `next-6.md`. Its items that shipped (backup and restore, patterns, CSV, PDF, crash-safety, feed reminder) are not repeated. Its items still open as issues (#61 accessibility, #62 store readiness, #64 Compose UI tests, #65 first-run polish) and the open widget issue #34 are not repeated either.
 
 Notes for whoever files these:
-- Open issues #32, #34, #46, #50 and #53 could not be read when this was written. Before filing, compare each spec with the open and closed lists and drop any duplicate.
+- The specs below are checked against open issues #34, #61, #62, #64 and #65. Before filing, compare again with the current open and closed lists and drop any duplicate.
 - Wording rule for all copy: the only data message is that your data is stored on your device. Never say the app works without internet.
 - Every spec ends with the repo check `./gradlew assembleDebug testDebugUnitTest lint`, with the result summary pasted in the PR body.
-- Flagged: spec 5 may touch `app/build.gradle.kts` and `gradle/libs.versions.toml`, only if a Compose test dependency is missing. No spec changes billing or the Room schema. Spec 1 defines backup format version 1 because it does not exist in code yet; specs 4 and 6 must not change it.
+- Flagged: specs 1, 2 and 3 may add events to the telemetry allowlist (golden file and boundary tests must be updated). None changes billing, product ids, the Room schema or the backup format. Spec 2 adds a manifest `<service>` entry only.
+- Each issue is one branch `issue-<number>`, one PR to `main`, no stacking.
 
 ---
 
-## 1. Backup to file and restore, with round-trip, corrupt-file and version safety tests
+## 1. Share today's summary as text (free), with a 7-day version (Pro)
 
-**Problem.** The README describes Settings > Back up to file / Restore from backup file (versioned JSON, Storage Access Framework), but `main` has no `BackupRepository` and no backup or restore UI in `SettingsScreen`. Android Auto Backup is off (`allowBackup=false`), so a parent currently has no way to move or recover their log. Restore is high stakes: a bad file or a restore that stops halfway must never wipe or corrupt data.
+**Problem.** Dozelog has no way to tell a partner or caregiver what happened today without handing over the phone. A one-tap text summary is the most natural way to involve a second person and needs no account or server.
 
 **Exact behaviour.**
-- Add `BackupRepository` and two Settings rows, "Back up to file" and "Restore from backup file", using `CreateDocument` / `OpenDocument` (no storage permissions).
-- The backup is a versioned JSON file (format version 1) with babies, entries including soft-deleted rows, timers, growth rows and settings.
-- Restore validates the whole file before it changes anything: JSON parses, the format version is known, required fields are present and counts are sane.
-- A file that is invalid, truncated, empty or from a newer format version shows a clear error message and leaves existing data untouched.
-- The restore runs in a single Room transaction and asks for confirmation first. If it fails part way, nothing changes.
-- A successful restore shows how many babies and entries were restored. No baby names or amounts go into telemetry (use only events already in the allowlist; check `backup_created` vs `backup_exported` / `backup_imported`).
+- A "Share today" action on the Today screen (overflow menu or a text button on the totals card).
+- It builds a plain-text summary for the current baby: feed count and bottle total, diaper counts, sleep total, last feed time and last diaper time, in the user's preferred units and 12h/24h format.
+- It is sent with `ACTION_SEND` and `text/plain`. Nothing is stored or uploaded by the app.
+- Free: today only. Pro: also "Share last 7 days" with one line per day. Free users who tap it see the existing Pro gate.
+- The text ends with the app name only, with no link.
+- If nothing is logged in the range, show "Nothing logged yet" and do not open the share sheet.
+- The baby's name is included only if the user has one set, and only in the shared text, never in telemetry.
 
 **Acceptance criteria.**
-- Export then restore into an empty database gives identical babies, entries, timers, growth rows and settings.
-- All four bad-file cases above show the error and keep existing data.
+- Numbers match the Today totals (same `TotalsEngine` source) and respect day boundaries and the user's time zone.
+- The 7-day option is gated for free users and works for Pro.
 - `./gradlew assembleDebug testDebugUnitTest lint` passes.
 
 **Tests.**
-- Robolectric round-trip test with every entry type, soft-deleted rows and two babies.
-- Tests for empty, truncated, wrong-type JSON and newer-version files; assert the database is unchanged.
-- A test that a failure injected mid-restore rolls back.
-- Telemetry allowlist and boundary tests still pass.
+- Unit tests for a pure `SummaryFormatter` in `domain/`: empty day, mixed units, a sleep that crosses midnight, 12h and 24h, a baby without a name.
+- ViewModel test: free vs Pro for the 7-day option; empty range emits no share event.
+- If an event such as `summary_shared` is added, update the allowlist golden file; boundary tests still pass.
 
-**Do not touch.** Room schema, billing, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
+**Do not touch.** `TotalsEngine` logic (only call it), Room schema, billing, backup format, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
 
 ---
 
-## 2. Accessibility pass: TalkBack labels, touch targets, large text and contrast
+## 2. Quick Settings tiles to start a feed or sleep timer (Pro)
 
-**Problem.** Several interactive icons have `contentDescription = null` (for example in `FloatingToolbar`, `TimerFrame` pause/play, `QuickLogTiles`, `BabySwitcher`, `GrowthScreen` add button). Timeline and History rows are read as loose text, and large font scale is untested. Unlabelled controls get poor reviews from TalkBack users and fail Play's accessibility checks.
+**Problem.** The Pro screen lists "Home-screen widget and Quick Settings tiles" as a benefit, but the code has no `TileService`. Starting a timer from the shade with one hand in the dark is the fastest way to log, and the widget issue (#34) does not cover it.
 
 **Exact behaviour.**
-- Every icon that is the only content of a clickable control gets a string-resource content description. Purely decorative icons next to text stay `null` and are marked decorative.
-- Today tiles, History rows and Growth rows are merged into one TalkBack item that reads, for example, "Bottle, 120 ml, 2:15 pm", with an "Edit" or "Delete" custom action where the row has swipe or long-press actions (Undo and Log again included).
-- Pause/play and timer controls announce state ("Pause timer", "Resume timer").
-- All touch targets are at least 48 dp.
-- Layouts stay usable at font scale 2.0 (no clipped primary buttons, no overlapping text) in Today, quick-log sheets, timers and Pro.
-- Text and icon contrast meets 4.5:1 for the light and dark Night Petrol themes.
-- New strings go in `values/strings.xml` and follow the copy rules tests.
+- Two tiles: "Sleep" and "Feed" (breastfeed timer). Tapping a tile starts that timer for the current baby, or stops it if one of that kind is already running. The tile shows active or inactive state from `TimerRepository`.
+- Pro only. For a free user the tile shows as unavailable and tapping it opens the Pro screen.
+- If there is no baby yet (Setup not done), tapping opens the app.
+- Uses the existing timer engine and notifier; no second timer code path. Timers started from a tile behave exactly like those started in the app, including surviving process death.
+- Every `TileService` callback catches errors and reports a sanitized non-fatal through the existing telemetry wrapper.
+- Tile labels are string resources and pass the copy rules tests.
 
 **Acceptance criteria.**
-- No clickable icon-only control is left without a description.
-- Screens render without clipping at font scale 2.0.
+- Start and stop from the tile create the same Room rows as the in-app timer.
+- A free user can never start a timer from a tile.
+- Manifest changes are limited to the two `<service>` entries with the `BIND_QUICK_SETTINGS_TILE` permission.
 - `./gradlew assembleDebug testDebugUnitTest lint` passes.
 
 **Tests.**
-- Unit test that formats the row semantics descriptions (pure Kotlin, units follow the user's settings).
-- A Robolectric Compose test per screen that checks labelled nodes exist.
-- `CopyRulesTest` and `LocaleTermsTest` still pass for the new strings.
+- Unit tests for a pure tile-state mapper (no baby, free, Pro idle, Pro running, deleted baby).
+- Test that tapping twice quickly creates one timer and one entry.
+- Boundary test: non-fatals from tiles carry no free text.
 
-**Do not touch.** Visual redesign, theme colours beyond contrast fixes, billing, Room schema, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
-
----
-
-## 3. Store readiness: Play listing text, data-safety notes and content rating answers
-
-**Problem.** There are no store assets in the repo. `app_config.xml` still has placeholder privacy URL and support email, and the Data safety form is easy to get wrong given Firebase Analytics, Crashlytics, AdMob/UMP and the AD_ID permission.
-
-**Exact behaviour.** Add `docs/store/listing.md` and `docs/store/data-safety.md` (docs only, no code):
-- `listing.md`: app title (max 30 characters), short description (max 80), full description (max 4000), "What's new" for the first release, keywords, category and a screenshot shot list (Today, quick-log, timers, History, Trends, Growth, Pro) with the exact order and caption for each. Each text has its character count noted.
-- Copy states that your data is stored on your device. It never claims the app works without internet, never gives medical advice and never promises a Pro price (use "see Play for price").
-- `data-safety.md`: for each data type the app collects or shares (app interactions, crash logs, diagnostics, device or other IDs / Advertising ID, purchase history), whether it is collected or shared, whether it is optional, and the purpose. State that baby data (names, entries, measurements) is not sent anywhere, with a pointer to the telemetry boundary tests. Include the ads and UMP consent notes, the 18+ confirmation, and the content rating questionnaire answers.
-- Add a "Before release" checklist: replace `privacy_policy_url` and `support_email` in `app_config.xml`, add `google-services.json`, upload mapping files.
-
-**Acceptance criteria.**
-- Two new markdown files only; every statement matches the code (AD_ID stays ON, GA4 and Crashlytics are used).
-- Character limits are respected and counts are listed.
-- `./gradlew assembleDebug testDebugUnitTest lint` passes.
-
-**Tests.** None (docs only). Reviewer checks the data-safety table against `AndroidManifest.xml` and `telemetry-allowlist.json`.
-
-**Do not touch.** Code, `app_config.xml` values (document the replacement only), the manifest permissions, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
+**Do not touch.** Timer engine rules, notification channels, billing, Room schema, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
 
 ---
 
-## 4. Pro trigger: streaks and sleep/feed pattern insights
+## 3. History filters and note search
 
-**Problem.** Pro prompts mainly fire from limits and cards. Parents get the most value from pattern answers ("when does the baby usually sleep?"), which is a natural, honest Pro moment and makes Trends more than bars.
+**Problem.** History is a long day-by-day list. A parent looking for "that fever night" or every diaper this week has to scroll. Notes exist on entries but cannot be found.
 
 **Exact behaviour.**
-- A new "Patterns" card at the bottom of Trends, using the existing per-day data. Free users see a one-line teaser with the existing Pro card. Pro users see:
-  - average longest sleep stretch per night,
-  - average time between feeds,
-  - typical first-feed and bedtime window (median of the last 14 days).
-- Needs at least 3 days of data; otherwise it shows "Keep logging to see patterns" and no Pro prompt.
-- Pure computation in `domain/` (a new `PatternsEngine`), reusing `TotalsEngine` day boundaries and the user's 12h/24h format. Zero or negative-length entries are ignored. No NaN or negative values reach the formatters.
-- Reuses `Entitlements` / `ProGate` and the current Pro prompt policy. Adds one event `pattern_teaser_tap` (no baby data) to the telemetry allowlist only if the prompt flow needs it.
+- History gets a filter row: All, Feeds, Sleep, Diapers, Solids, Pumping, Notes. One selected at a time. Default is All.
+- A search field (collapsed behind a search icon) matches the note text, case-insensitive, within the current baby and the selected filter. Free: last 30 days. Pro: all time. Free users who search beyond 30 days see a single line "Search older entries with Pro" and the existing Pro card, never a blocking dialog.
+- Filtering and searching are done in a pure function in `domain/`, not in Composables. Soft-deleted entries never match.
+- Empty result shows "No matching entries" and a "Clear filters" action.
+- Filter and search text are kept across rotation (use `rememberSaveable` or the ViewModel) and are never sent to telemetry.
 
 **Acceptance criteria.**
-- Free users see the teaser and never the numbers; Pro users see the numbers.
-- Fewer than 3 days of data shows the empty message.
+- Each filter shows only its entry type; search matches notes only.
+- Undo and Log again still work on filtered rows.
 - `./gradlew assembleDebug testDebugUnitTest lint` passes.
 
 **Tests.**
-- `PatternsEngineTest`: empty data, 2 days, 14 days, a DST-change day, overlapping entries, a sleep that crosses midnight.
-- ViewModel test: free vs Pro state.
-- Telemetry allowlist and boundary tests (flagged if the new event is added).
+- Unit tests for the filter and search function: every type, empty query, whitespace, upper and lower case, accents, soft-deleted rows, the 30-day free boundary.
+- ViewModel test for free vs Pro range and the empty result state.
+- Compose test: selecting a filter changes the visible rows and the empty state appears.
 
-**Do not touch.** Billing code, product ids and prices, Room schema, backup format, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
+**Do not touch.** Room schema and DAO query shapes (filter in memory or reuse existing queries), billing, backup format, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
 
 ---
 
-## 5. Test coverage: Compose UI tests for Today, quick-log, timers and Pro gating
+## 4. Crash safety for backup, restore, CSV and PDF export
 
-**Problem.** The 95 test files cover domain logic and view models. About ten Compose test files exist (for example `ProPromptUiTest`, `TimerScreenLayoutTest`, `GrowthScreenTest`, `HistoryScreenTest`, `SetupScreenTest`, `QuickLogDiaperTest`, `TrendsScreenTest`, `FloatingToolbarTest`), but they are narrow. Gaps remain, so some UI behaviour is untested: sheets can open with the wrong state, Undo can be missing and Pro-gated actions can be reachable by free users without any test failing.
+**Problem.** `BackupRepository`, `ExportService` and `ReportService` run user-chosen file I/O: a revoked or full destination, a provider that closes the stream, a baby with no data, a very large history or a restore interrupted by process death. Earlier crash-safety work covered totals, formatters and timers, not these paths.
 
 **Exact behaviour.**
-- Add Robolectric-backed Compose tests (`createComposeRule`, no device needed) under `app/src/test`, using fake repositories and a fake `Entitlements`.
-- Cover: Today with empty and filled data; opening the bottle, diaper, solids and note sheets and saving; the Undo snackbar after save and after delete; History long-press "log again"; the free-limit sheet when adding a third baby; a Pro-gated action for free vs Pro users (prompt vs action); timer card start, pause and stop.
-- Reuse the existing setup: `createComposeRule` with Robolectric, and `ui-test-junit4` / `ui-test-manifest` are already in `gradle/libs.versions.toml` and `app/build.gradle.kts`. Follow the pattern of `ProPromptUiTest`. Before writing a test, check the existing files above and extend them rather than duplicating cases (the diaper sheet and History screen are already partly covered). Change the build files only if something is missing. No production code changes except `testTag`s or `Modifier.semantics` where a node cannot be found otherwise.
-- Tests are deterministic (no sleeps; use the test clock and idling).
+- Review every call that opens, writes or reads a `Uri` or `FileProvider` file in backup, restore, CSV and PDF code. Each must catch I/O, `SecurityException` and out-of-memory style failures, report a sanitized non-fatal through the telemetry wrapper, and show a clear error message instead of crashing.
+- A failed or cancelled export leaves no partial file in the cache or at the destination where the app can delete it. Cancelling the system picker is not an error.
+- A failed restore changes nothing (single transaction); a restore of a very large valid file does not load it twice into memory.
+- CSV and PDF generation run off the main thread and survive rotation without starting twice.
+- Large histories (for example 20,000 entries) export without an ANR and without growing memory unbounded (stream rows to the file).
+- No baby names, notes, amounts or file paths appear in non-fatal reports (see `SanitizedThrowable`).
+- No visible change in the normal path.
 
 **Acceptance criteria.**
-- At least 10 new UI tests, all passing on CI with `./gradlew assembleDebug testDebugUnitTest lint` and no flakiness over 3 runs.
-- The Robolectric android-all jar cache still works on CI.
+- None of the cases above can throw out of a ViewModel or service call.
+- `./gradlew assembleDebug testDebugUnitTest lint` passes.
+
+**Tests.**
+- Unit or Robolectric tests with fake output streams that throw on write, on close and `SecurityException`; assert an error result and no partial file.
+- Cancelled picker returns no error and no telemetry.
+- A 20,000-entry CSV test that streams (assert row count and a bounded buffer).
+- Boundary test that reported throwables carry no free text.
+
+**Do not touch.** Backup format version and field names, Room schema, the crash sanitizer's rules (only call it), billing, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
+
+---
+
+## 5. Test coverage: data layer, totals and report edge cases
+
+**Problem.** Domain logic has many tests, but the data layer and report paths around time are thin: day boundaries on daylight-saving days, a time-zone change after logging, entries that cross midnight, and the report and CSV totals matching what Today shows. A mismatch here would show the wrong numbers to a parent.
+
+**Exact behaviour.** Tests only; production code changes are limited to making a clock or zone injectable where a test cannot control it.
+- `TotalsEngine`, `ReportData`, `CsvExport` and `PatternsEngine` get shared fixtures run in `Europe/London`, `America/New_York` (spring-forward and fall-back days), `Pacific/Auckland` and a zone offset change after logging.
+- Cross-check: for the same fixture, the Today totals, the report totals and the CSV row sums agree for each day.
+- Room DAO tests for soft-delete, undo (restore of a soft-deleted row), two babies not leaking into each other, and `PurgeJob` removing only rows past retention.
+- Unit conversion round-trip tests for ml/oz and kg/lb/cm/in at boundaries (0, very small, very large, rounding).
+- Tests are deterministic: fixed clock, no sleeps.
+
+**Acceptance criteria.**
+- At least 25 new test cases, all passing on CI with `./gradlew assembleDebug testDebugUnitTest lint`.
+- If a test finds a real bug, fix it in the smallest possible change and describe it in the PR body.
+- No flakiness over 3 runs; the Robolectric android-all jar cache still works on CI.
 
 **Tests.** The deliverable is the tests themselves. Existing tests keep passing.
 
-**Do not touch.** Behaviour of any screen, billing, Room schema, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
+**Do not touch.** Behaviour of any screen, Room schema, billing, backup format, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
 
 ---
 
-## 6. First-run and empty-state polish: Setup, 18+ gate and permission rationale
+## 6. Settings: delete all data on this device
 
-**Problem.** New parents decide in the first minute. The notification permission (needed for timers and feed reminders) is asked for without much context, the 18+ confirmation and Setup have only a thin `SetupScreenTest` beside the view-model tests, and a denied permission leaves reminders silently off.
+**Problem.** Dozelog keeps data on the device, with Android Auto Backup off, and has no way to erase it other than clearing app storage in system settings. Parents handing down or selling a phone, and store privacy expectations, call for an in-app "delete all data" that is clear and hard to trigger by accident.
 
 **Exact behaviour.**
-- Ask for notification permission only at the moment it is needed (first timer start or first feed reminder turned on), with one short rationale line first. Use `NotificationPermissionPolicy` and do not ask again after the user has denied twice. Do not ask at launch.
-- If permission is denied, the timer still runs in the app; the reminder setting shows "Notifications are off" with an "Open settings" action.
-- Setup screen: keeps the 18+ confirmation, shows the baby-name field with a clear "optional" label and a one-line message that your data is stored on your device.
-- Each empty state (Today, History, Trends, Growth) has one sentence and one action button that opens the matching quick-log sheet.
+- Settings gets a "Delete all data" row in a "Your data" section, with a one-line note that your data is stored on your device and deleting it cannot be undone unless you have a backup file.
+- Tapping opens a confirmation dialog stating what will be removed (babies, entries, timers, growth measurements, reminders), with a "Back up first" action that opens the existing backup flow, and a destructive "Delete everything" button that requires typing or holding to confirm (pick one; no single-tap delete).
+- Deleting runs in one Room transaction, cancels running timer notifications and scheduled feed reminders, clears the settings DataStore values that belong to the baby data, and returns to first-run Setup.
+- It does not touch Pro entitlement, purchase state, ads consent or the 18+ confirmation record needed by policy, and does not reset analytics consent choices.
+- If it fails part way, nothing is deleted and an error message is shown.
+- Telemetry: at most one event with no data, e.g. `data_deleted`, added to the allowlist (update the golden file).
 
 **Acceptance criteria.**
-- No permission dialog at first launch; denied state is visible and recoverable from Settings.
-- All new copy is in `strings.xml` and passes `CopyRulesTest` (no offline claims).
+- After deletion the app opens on Setup with an empty database and no pending timers or reminders.
+- Pro remains active if purchased.
 - `./gradlew assembleDebug testDebugUnitTest lint` passes.
 
 **Tests.**
-- `NotificationPermissionPolicy` unit tests: first ask, one denial, two denials, granted.
-- ViewModel tests for the denied state on timers and reminders.
-- Setup view-model test: cannot continue without the 18+ confirmation.
-- Copy-rule tests for the new strings.
+- Robolectric repository test: full data set (two babies, all entry types, growth, a running timer) is removed; entitlement and consent stores are untouched.
+- A failure injected mid-delete rolls back.
+- ViewModel test that the confirmation is required and cancel changes nothing.
+- Telemetry allowlist and boundary tests still pass; `CopyRulesTest` passes for the new strings.
 
-**Do not touch.** Billing, Room schema, backup format, telemetry allowlist, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
+**Do not touch.** Room schema, billing code, backup format, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
