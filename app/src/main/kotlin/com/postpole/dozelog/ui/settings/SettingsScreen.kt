@@ -51,9 +51,14 @@ import com.postpole.dozelog.BuildConfig
 import com.postpole.dozelog.R
 import com.postpole.dozelog.data.ThemeMode
 import com.postpole.dozelog.domain.reminder.FeedReminderPolicy
+import com.postpole.dozelog.data.BackupRepository
+import com.postpole.dozelog.data.RestoreFailure
+import com.postpole.dozelog.data.RestoreResult
 import com.postpole.dozelog.domain.report.ReportAccess
 import com.postpole.dozelog.domain.timer.NotificationPermissionPolicy
 import com.postpole.dozelog.ui.theme.Sizes
+
+private const val BACKUP_FILE_NAME = "dozelog-backup.json"
 
 @Composable
 fun SettingsScreen(
@@ -74,6 +79,13 @@ fun SettingsScreen(
     val feedReminderMin by viewModel.feedReminderIntervalMin.collectAsStateWithLifecycle()
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) viewModel.setFeedReminderEnabled(true) else viewModel.onFeedReminderDenied()
+    }
+    // Storage Access Framework: no storage permission. A cancelled picker returns a null Uri.
+    val backupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(BackupRepository.MIME_TYPE),
+    ) { uri -> uri?.let(viewModel::backUpTo) }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::restoreBackupFrom)
     }
     var showInterval by rememberSaveable { mutableStateOf(false) }
     var showTheme by rememberSaveable { mutableStateOf(false) }
@@ -180,6 +192,31 @@ fun SettingsScreen(
             ListItem(
                 headlineContent = { Text(stringResource(R.string.pro_restore)) },
                 modifier = Modifier.clickable(onClick = viewModel::restore),
+            )
+            HorizontalDivider()
+
+            SectionHeader(R.string.settings_section_backup)
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_backup)) },
+                supportingContent = { Text(stringResource(R.string.settings_backup_hint)) },
+                modifier = Modifier.clickable {
+                    try {
+                        backupLauncher.launch(BACKUP_FILE_NAME)
+                    } catch (_: ActivityNotFoundException) {
+                        viewModel.onPickerUnavailable()
+                    }
+                },
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_restore_backup)) },
+                supportingContent = { Text(stringResource(R.string.settings_restore_backup_hint)) },
+                modifier = Modifier.clickable {
+                    try {
+                        restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                    } catch (_: ActivityNotFoundException) {
+                        viewModel.onPickerUnavailable()
+                    }
+                },
             )
             HorizontalDivider()
 
@@ -322,8 +359,32 @@ private fun rememberEventMessages(): (SettingsEvent) -> String {
     val restoreChecked = stringResource(R.string.restore_checked)
     val restoreFailed = stringResource(R.string.restore_failed)
     val feedReminderDenied = stringResource(R.string.feed_reminder_denied)
+    val backupDone = stringResource(R.string.backup_done)
+    val backupFailed = stringResource(R.string.backup_failed)
+    val noPicker = stringResource(R.string.backup_no_picker)
+    val restoreDone = stringResource(R.string.restore_backup_done)
+    val unreadable = stringResource(R.string.restore_backup_unreadable)
+    val tooLarge = stringResource(R.string.restore_backup_too_large)
+    val invalid = stringResource(R.string.restore_backup_invalid)
+    val wrongApp = stringResource(R.string.restore_backup_wrong_app)
+    val newer = stringResource(R.string.restore_backup_newer)
+    val writeFailed = stringResource(R.string.restore_backup_write_failed)
     return { event ->
         when (event) {
+            SettingsEvent.BackupDone -> backupDone
+            SettingsEvent.BackupFailed -> backupFailed
+            SettingsEvent.BackupNoPicker -> noPicker
+            is SettingsEvent.RestoreBackupFinished -> when (val r = event.result) {
+                is RestoreResult.Success -> restoreDone
+                is RestoreResult.Failed -> when (r.reason) {
+                    RestoreFailure.UNREADABLE -> unreadable
+                    RestoreFailure.TOO_LARGE -> tooLarge
+                    RestoreFailure.INVALID -> invalid
+                    RestoreFailure.WRONG_APP -> wrongApp
+                    RestoreFailure.NEWER_FORMAT -> newer
+                    RestoreFailure.WRITE_FAILED -> writeFailed
+                }
+            }
             SettingsEvent.FeedReminderDenied -> feedReminderDenied
             SettingsEvent.RestoreChecked -> restoreChecked
             SettingsEvent.RestoreFailed -> restoreFailed

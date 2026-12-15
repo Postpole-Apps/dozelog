@@ -5,6 +5,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.postpole.dozelog.data.db.Baby
 import com.postpole.dozelog.data.db.BabyDao
+import com.postpole.dozelog.data.db.BackupDao
 import com.postpole.dozelog.data.db.BreastSegment
 import com.postpole.dozelog.data.db.BreastSegmentDao
 import com.postpole.dozelog.data.db.Converters
@@ -28,4 +29,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun breastSegmentDao(): BreastSegmentDao
     abstract fun growthDao(): GrowthDao
     abstract fun purgeDao(): PurgeDao
+    abstract fun backupDao(): BackupDao
 }
