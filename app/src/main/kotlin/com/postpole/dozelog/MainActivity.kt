@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.ads.ConsentManager
 import com.postpole.dozelog.data.ThemeMode
 import com.postpole.dozelog.telemetry.Telemetry
+import com.postpole.dozelog.telemetry.TriggerParam
 import com.postpole.dozelog.domain.timer.TimerKind
 import com.postpole.dozelog.ui.AppNavHost
 import com.postpole.dozelog.ui.MainViewModel
@@ -90,6 +91,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun timerRouteFrom(intent: Intent?): String? {
+        // Widget taps: only these two fixed routes can be opened this way.
+        if (intent?.getBooleanExtra(EXTRA_OPEN_PRO, false) == true) return Routes.pro(TriggerParam.WIDGETS.wire)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_TODAY, false) == true) return Routes.TODAY
         val kind = TimerKind.fromWire(intent?.getStringExtra(EXTRA_TIMER_KIND)) ?: return null
         val babyId = intent?.getStringExtra(EXTRA_TIMER_BABY_ID) ?: return null
         return Routes.timer(kind, babyId)
@@ -109,5 +113,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_TIMER_KIND = "timer_kind"
         const val EXTRA_TIMER_BABY_ID = "timer_baby_id"
+        const val EXTRA_OPEN_PRO = "open_pro"
+        const val EXTRA_OPEN_TODAY = "open_today"
     }
 }
