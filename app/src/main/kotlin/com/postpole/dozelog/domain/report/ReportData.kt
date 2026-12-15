@@ -6,9 +6,13 @@ import com.postpole.dozelog.data.db.GrowthEntry
 import com.postpole.dozelog.data.db.LogEntry
 import com.postpole.dozelog.domain.totals.TimeRange
 import com.postpole.dozelog.domain.totals.TotalsEngine
+import com.postpole.dozelog.domain.units.UnitPrefs
+import com.postpole.dozelog.domain.units.formatLength
+import com.postpole.dozelog.domain.units.formatWeight
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 /** The ranges a report can cover, in days ending today. */
 enum class ReportRange(val days: Int) { D7(7), D30(30), D90(90) }
@@ -36,7 +40,11 @@ data class ReportData(
     val days: List<ReportDay>,
     /** Oldest first. */
     val growth: List<ReportGrowthRow>,
-)
+) {
+    /** False when nothing was logged on any day of the range; the report is then not created. */
+    val hasActivity: Boolean
+        get() = days.any { it.feeds > 0 || it.sleepMs > 0L || it.bottleMl > 0.0 || it.pumpMl > 0.0 || it.diapers > 0 }
+}
 
 /** The window of local days covered by [range] ending on [today], as a half-open instant range for queries. */
 fun reportWindow(range: ReportRange, today: LocalDate, zone: ZoneId): TimeRange {
@@ -82,7 +90,14 @@ fun buildReport(
     return ReportData(baby.name, baby.birthDate, today, range, days, rows)
 }
 
-/** What tapping "PDF report" does: the report is Pro only, so a free user is sent to the Pro sheet. */
+/** The weight, length and head cells of a growth row in the user's units; [none] stands for a value not measured. */
+fun ReportGrowthRow.cells(units: UnitPrefs, none: String, locale: Locale): List<String> = listOf(
+    weightG?.let { formatWeight(it, units.weight, locale) } ?: none,
+    lengthMm?.let { formatLength(it, units.length, locale) } ?: none,
+    headMm?.let { formatLength(it, units.length, locale) } ?: none,
+)
+
+/** What tapping "Share report" does: the report is Pro only, so a free user is sent to the Pro sheet. */
 enum class ReportAccess {
     OPEN_OPTIONS, OPEN_PRO;
 

@@ -8,12 +8,18 @@ import com.postpole.dozelog.data.db.EntryType
 import com.postpole.dozelog.data.growth
 import com.postpole.dozelog.data.logEntry
 import com.postpole.dozelog.domain.totals.TotalsEngine
+import com.postpole.dozelog.domain.units.LengthUnit
+import com.postpole.dozelog.domain.units.UnitPrefs
+import com.postpole.dozelog.domain.units.VolumeUnit
+import com.postpole.dozelog.domain.units.WeightUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 
 class ReportDataTest {
     private val utc = ZoneId.of("UTC")
@@ -115,6 +121,45 @@ class ReportDataTest {
         assertEquals(3500.0, report.growth[0].weightG!!, 0.0)
         assertEquals(null, report.growth[1].lengthMm)
         assertEquals(360.0, report.growth[1].headMm!!, 0.0)
+    }
+
+    @Test
+    fun emptyRangeHasNoActivityEvenWithGrowthLogged() {
+        assertFalse(build(range = ReportRange.D30).hasActivity)
+        val onlyGrowth = build(growth = listOf(growth("g").copy(measuredAt = at("2026-06-05T10:00"), weightG = 4000.0)))
+        assertFalse(onlyGrowth.hasActivity)
+    }
+
+    @Test
+    fun oneDayWithAnEntryHasActivityAndOneBusyRow() {
+        val feed = logEntry("f", type = EntryType.BOTTLE, startAt = at("2026-06-09T08:00"), endAt = at("2026-06-09T08:10"), amountMl = 100.0)
+        val report = build(listOf(feed))
+        assertTrue(report.hasActivity)
+        assertEquals(1, report.days.count { it.feeds > 0 })
+    }
+
+    @Test
+    fun dstChangeDayKeepsItsRealLength() {
+        val ny = ZoneId.of("America/New_York")
+        val springToday = LocalDate.parse("2026-03-10")
+        // Clocks jump 02:00 -> 03:00 on 8 March, so that local day is 23 hours long.
+        val sleep = logEntry("s", type = EntryType.SLEEP, startAt = at("2026-03-08T00:00", ny), endAt = at("2026-03-09T00:00", ny))
+        val report = buildReport(baby, listOf(sleep), emptyList(), emptyList(), ReportRange.D7, springToday, ny)
+        assertEquals(7, report.days.size)
+        assertEquals(23 * HOUR, report.days.first { it.date == LocalDate.parse("2026-03-08") }.sleepMs)
+        assertEquals(0L, report.days.first { it.date == LocalDate.parse("2026-03-09") }.sleepMs)
+        val window = reportWindow(ReportRange.D7, springToday, ny)
+        assertEquals(at("2026-03-04T00:00", ny), window.start.toEpochMilli())
+        assertEquals(at("2026-03-11T00:00", ny), window.end.toEpochMilli())
+    }
+
+    @Test
+    fun growthCellsFollowTheUnitPreference() {
+        val row = ReportGrowthRow(LocalDate.parse("2026-06-05"), weightG = 3500.0, lengthMm = 500.0, headMm = null)
+        val metric = row.cells(UnitPrefs(VolumeUnit.ML, WeightUnit.KG, LengthUnit.CM), "-", Locale.US)
+        assertEquals(listOf("3.50 kg", "50.0 cm", "-"), metric)
+        val imperial = row.cells(UnitPrefs(VolumeUnit.US_FL_OZ, WeightUnit.LB_OZ, LengthUnit.IN), "-", Locale.US)
+        assertEquals(listOf("7 lb 11 oz", "19.7 in", "-"), imperial)
     }
 
     @Test

@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import com.postpole.dozelog.ui.settings.ShareReportButton
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,7 +83,11 @@ import java.util.Locale
  * its quick-log sheet; swipe it or use its menu to delete, with "Deleted" and Undo. No ads here.
  */
 @Composable
-fun HistoryScreen(contentPadding: PaddingValues = PaddingValues(), viewModel: HistoryViewModel = hiltViewModel()) {
+fun HistoryScreen(
+    contentPadding: PaddingValues = PaddingValues(),
+    onOpenProForReport: () -> Unit = {},
+    viewModel: HistoryViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalContext.current.resources
@@ -121,14 +126,18 @@ fun HistoryScreen(contentPadding: PaddingValues = PaddingValues(), viewModel: Hi
 
     Box(Modifier.fillMaxSize()) {
         if (state.loaded) {
-            HistoryContent(
-                state = state,
-                zone = viewModel.zoneId,
-                contentPadding = contentPadding,
-                onEdit = { editing = it },
-                onDelete = viewModel::delete,
-                onLogAgain = viewModel::logAgain,
-            )
+            Column(Modifier.fillMaxSize()) {
+                if (state.days.isNotEmpty()) ShareReportButton(onOpenPro = onOpenProForReport)
+                HistoryContent(
+                    state = state,
+                    zone = viewModel.zoneId,
+                    contentPadding = contentPadding,
+                    onEdit = { editing = it },
+                    onDelete = viewModel::delete,
+                    onLogAgain = viewModel::logAgain,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         SnackbarHost(
             hostState = snackbar,

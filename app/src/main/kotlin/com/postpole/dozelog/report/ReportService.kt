@@ -25,6 +25,17 @@ import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** What making a report gives back: a file, or nothing when the range holds no entries. */
+sealed interface ReportOutcome {
+    data class Ready(val file: File) : ReportOutcome
+    data object Empty : ReportOutcome
+}
+
+/** Makes the report; a seam so view models can be tested without Android. */
+interface ReportGenerator {
+    suspend fun generate(babyId: String, range: ReportRange): ReportOutcome
+}
+
 /** Reads a baby's data, builds the report and writes the PDF into the cache. Nothing leaves the device. */
 @Singleton
 class ReportService @Inject constructor(
@@ -35,9 +46,9 @@ class ReportService @Inject constructor(
     private val settings: SettingsRepository,
     private val clock: Clock,
     private val zone: ZoneId,
-) {
-    /** Writes the PDF and returns the file, or throws; the caller shows a generic failure message. */
-    suspend fun generate(babyId: String, range: ReportRange): File {
+) : ReportGenerator {
+    /** Writes the PDF, or returns [ReportOutcome.Empty] with no file; throws on failure (a generic message is shown). */
+    override suspend fun generate(babyId: String, range: ReportRange): ReportOutcome {
         val baby = babies.observeAll().first().firstOrNull { it.id == babyId }
             ?: throw NoSuchElementException("Baby not found")
         val today = clock.instant().atZone(zone).toLocalDate()
@@ -52,6 +63,7 @@ class ReportService @Inject constructor(
             today = today,
             zone = zone,
         )
+        if (!data.hasActivity) return ReportOutcome.Empty
         val units = UnitPrefs(settings.volumeUnit.first(), settings.weightUnit.first(), settings.lengthUnit.first())
         val locale = Locale.getDefault()
         val dateFmt = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
@@ -89,7 +101,7 @@ class ReportService @Inject constructor(
                 file.delete()
                 throw t
             }
-            file
+            ReportOutcome.Ready(file)
         }
     }
 

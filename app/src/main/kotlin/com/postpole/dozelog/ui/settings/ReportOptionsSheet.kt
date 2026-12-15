@@ -2,6 +2,16 @@ package com.postpole.dozelog.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.unit.dp
+import com.postpole.dozelog.domain.report.ReportAccess
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,6 +41,30 @@ import com.postpole.dozelog.domain.report.ReportRange
 import com.postpole.dozelog.report.ReportSharer
 import com.postpole.dozelog.ui.theme.Spacing
 
+/**
+ * The "Share report" action of History and Growth. A free user goes to the Pro prompt through [onOpenPro] and no
+ * file is made; a Pro user gets the options sheet, then the share sheet.
+ */
+@Composable
+fun ShareReportButton(onOpenPro: () -> Unit, modifier: Modifier = Modifier, viewModel: ReportViewModel = hiltViewModel()) {
+    var showOptions by rememberSaveable { mutableStateOf(false) }
+    Row(modifier.fillMaxWidth().padding(horizontal = Spacing.s), horizontalArrangement = Arrangement.End) {
+        TextButton(
+            onClick = {
+                when (viewModel.onShareReportTapped()) {
+                    ReportAccess.OPEN_OPTIONS -> showOptions = true
+                    ReportAccess.OPEN_PRO -> onOpenPro()
+                }
+            },
+        ) {
+            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(Spacing.xs))
+            Text(stringResource(R.string.report_share_title))
+        }
+    }
+    if (showOptions) ReportOptionsSheet(onDismiss = { showOptions = false })
+}
+
 /** Pro only. Choose a baby and a range, then the finished PDF opens in the system share sheet. */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -50,6 +84,8 @@ fun ReportOptionsSheet(onDismiss: () -> Unit, viewModel: ReportViewModel = hiltV
         noApp = !ReportSharer.share(context, ready.file, chooserTitle)
         viewModel.consumed()
     }
+    // A new choice clears the "nothing logged" message from the last try.
+    LaunchedEffect(babyId, rangeName) { if (state == ReportUiState.Empty) viewModel.consumed() }
 
     val selected = babyId?.takeIf { id -> babies.any { it.id == id } } ?: babies.firstOrNull()?.id
 
@@ -90,6 +126,9 @@ fun ReportOptionsSheet(onDismiss: () -> Unit, viewModel: ReportViewModel = hiltV
                         label = { Text(stringResource(R.string.report_range_days, option.days)) },
                     )
                 }
+            }
+            if (state == ReportUiState.Empty) {
+                Text(stringResource(R.string.report_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (state == ReportUiState.Failed) {
                 Text(stringResource(R.string.report_failed), color = MaterialTheme.colorScheme.error)

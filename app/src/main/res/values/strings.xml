@@ -245,6 +245,7 @@
     <string name="report_range_days">%1$d days</string>
     <string name="report_generate">Create and share</string>
     <string name="report_working">Creating…</string>
+    <string name="report_empty">Nothing is logged in this range, so there is no report to share.</string>
     <string name="report_failed">The report could not be created. Try again.</string>
     <string name="report_no_app">No app on this phone can open a PDF to share.</string>
     <string name="report_share_title">Share report</string>
