@@ -34,6 +34,7 @@ import com.postpole.dozelog.billing.PlayBillingGateway
 import com.postpole.dozelog.data.AppDatabase
 import com.postpole.dozelog.data.EntryRepository
 import com.postpole.dozelog.data.db.BabyDao
+import com.postpole.dozelog.data.db.BackupDao
 import com.postpole.dozelog.data.db.BreastSegmentDao
 import com.postpole.dozelog.data.db.GrowthDao
 import com.postpole.dozelog.data.db.LogEntryDao
@@ -78,6 +79,9 @@ object AppModule {
 
     @Provides
     fun providePurgeDao(db: AppDatabase): PurgeDao = db.purgeDao()
+
+    @Provides
+    fun provideBackupDao(db: AppDatabase): BackupDao = db.backupDao()
 
     @Provides
     fun provideClock(): Clock = Clock.systemUTC()

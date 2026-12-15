@@ -179,6 +179,26 @@ interface GrowthDao {
     suspend fun maxUpdatedAtForBaby(babyId: String): Long
 }
 
+/** Whole-table reads for the backup writer. They include soft-deleted rows. Query only: no schema change. */
+@Dao
+interface BackupDao {
+    @IncludesDeleted
+    @Query("SELECT * FROM baby ORDER BY createdAt, id")
+    suspend fun allBabies(): List<Baby>
+
+    @IncludesDeleted
+    @Query("SELECT * FROM log_entry ORDER BY startAt, id")
+    suspend fun allEntries(): List<LogEntry>
+
+    @IncludesDeleted
+    @Query("SELECT * FROM breast_segment ORDER BY startAt, id")
+    suspend fun allSegments(): List<BreastSegment>
+
+    @IncludesDeleted
+    @Query("SELECT * FROM growth_entry ORDER BY measuredAt, id")
+    suspend fun allGrowth(): List<GrowthEntry>
+}
+
 @Dao
 interface PurgeDao {
     @Query("DELETE FROM breast_segment WHERE deleted = 1 AND updatedAt < :cutoff")
