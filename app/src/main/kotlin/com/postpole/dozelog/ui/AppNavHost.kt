@@ -101,7 +101,13 @@ fun AppNavHost(
     val navController = rememberNavController()
     LaunchedEffect(openRoute) {
         if (openRoute != null) {
-            if (startDestination == Routes.TODAY) navController.navigate(openRoute) { launchSingleTop = true }
+            if (startDestination == Routes.TODAY) {
+                navController.navigate(openRoute) {
+                    launchSingleTop = true
+                    // A widget tap to Today returns to it instead of stacking a second Today.
+                    if (openRoute == Routes.TODAY) popUpTo(Routes.TODAY)
+                }
+            }
             onRouteOpened()
         }
     }

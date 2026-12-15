@@ -264,6 +264,9 @@
     <string name="report_none">–</string>
     <string name="report_footer">Entries logged by the parent or caregiver.</string>
     <string name="report_page">Page %1$d</string>
+    <string name="widget_description">Time since the last feed, today\'s feeds and sleep, and whether a timer is running</string>
+    <string name="widget_locked_body">Tap to unlock the home-screen widget with Pro.</string>
+    <string name="widget_no_baby">Open the app to add a baby.</string>
     <string name="saved_format">%1$s saved</string>
     <string name="entry_type_diaper">Diaper</string>
     <string name="entry_type_bottle">Bottle</string>

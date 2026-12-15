@@ -21,6 +21,7 @@ import com.postpole.dozelog.telemetry.Breadcrumb
 import com.postpole.dozelog.telemetry.FatalCrashSanitizer
 import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.timers.TimerNotifier
+import com.postpole.dozelog.widget.WidgetUpdater
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,7 @@ class DozelogApp : Application() {
     @Inject lateinit var proPrompts: ProPromptCoordinator
     @Inject lateinit var timerNotifier: TimerNotifier
     @Inject lateinit var feedReminders: FeedReminderScheduler
+    @Inject lateinit var widgetUpdater: WidgetUpdater
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -60,6 +62,8 @@ class DozelogApp : Application() {
         timerNotifier.start(appScope)
         // Keeps the feed reminder alarms in step with the feeds, the setting and Pro.
         feedReminders.start(appScope)
+        // Re-renders the home-screen widget on every data change.
+        widgetUpdater.start(appScope)
         appScope.launch { sessionTracker.startSession() }
         logLaunch()
         purgeTombstones()

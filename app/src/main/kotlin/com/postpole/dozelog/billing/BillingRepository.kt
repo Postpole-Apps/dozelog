@@ -47,9 +47,17 @@ class BillingRepository(
 ) {
     private enum class Source { PURCHASE_FLOW, REFRESH }
 
-    val entitlements: StateFlow<Entitlements> = dataStore.data
+    private val storedEntitlements: Flow<Entitlements> = dataStore.data
         .map { Entitlements(ownsPro = it[OWNS_PRO] ?: false, ownsRemoveAds = it[OWNS_REMOVE_ADS] ?: false) }
+
+    val entitlements: StateFlow<Entitlements> = storedEntitlements
         .stateIn(scope, SharingStarted.Eagerly, Entitlements())
+
+    /**
+     * The stored entitlements, without the "free" placeholder [entitlements] starts with. For callers that run
+     * in a cold process (the home-screen widget) and must not treat "not read yet" as "free".
+     */
+    fun observeStoredEntitlements(): Flow<Entitlements> = storedEntitlements
 
     /** Kept so the template [com.postpole.dozelog.ui.pro.ProGate] keeps working. */
     val isPro: StateFlow<Boolean> = entitlements
