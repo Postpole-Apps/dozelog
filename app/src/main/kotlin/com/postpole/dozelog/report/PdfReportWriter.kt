@@ -5,10 +5,9 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import com.postpole.dozelog.domain.format.formatDuration
 import com.postpole.dozelog.domain.report.ReportData
+import com.postpole.dozelog.domain.report.cells
 import com.postpole.dozelog.domain.units.UnitPrefs
-import com.postpole.dozelog.domain.units.formatLength
 import com.postpole.dozelog.domain.units.formatVolume
-import com.postpole.dozelog.domain.units.formatWeight
 import java.io.OutputStream
 import java.time.Duration
 import java.time.LocalDate
@@ -122,12 +121,7 @@ object PdfReportWriter {
                     header = listOf(labels.date, labels.weight, labels.length, labels.head),
                     cols = growthCols,
                     rows = data.growth.map { g ->
-                        listOf(
-                            g.date.fmt(),
-                            g.weightG?.let { formatWeight(it, units.weight, locale) } ?: labels.none,
-                            g.lengthMm?.let { formatLength(it, units.length, locale) } ?: labels.none,
-                            g.headMm?.let { formatLength(it, units.length, locale) } ?: labels.none,
-                        )
+                        listOf(g.date.fmt()) + g.cells(units, labels.none, locale)
                     },
                 )
             }

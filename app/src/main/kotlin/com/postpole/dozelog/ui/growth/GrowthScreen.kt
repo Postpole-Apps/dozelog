@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import com.postpole.dozelog.ui.settings.ShareReportButton
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -70,7 +71,11 @@ import java.util.Locale
  * edit it; swipe it or use its menu to delete, with "Deleted" and Undo. No percentiles, curves or advice.
  */
 @Composable
-fun GrowthScreen(contentPadding: PaddingValues = PaddingValues(), viewModel: GrowthViewModel = hiltViewModel()) {
+fun GrowthScreen(
+    contentPadding: PaddingValues = PaddingValues(),
+    onOpenProForReport: () -> Unit = {},
+    viewModel: GrowthViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalContext.current.resources
@@ -97,14 +102,18 @@ fun GrowthScreen(contentPadding: PaddingValues = PaddingValues(), viewModel: Gro
 
     Box(Modifier.fillMaxSize()) {
         if (state.loaded) {
-            GrowthContent(
-                state = state,
-                zone = viewModel.zoneId,
-                contentPadding = contentPadding,
-                onAdd = { adding = true },
-                onEdit = { editing = it },
-                onDelete = viewModel::delete,
-            )
+            Column(Modifier.fillMaxSize()) {
+                ShareReportButton(onOpenPro = onOpenProForReport)
+                GrowthContent(
+                    state = state,
+                    zone = viewModel.zoneId,
+                    contentPadding = contentPadding,
+                    onAdd = { adding = true },
+                    onEdit = { editing = it },
+                    onDelete = viewModel::delete,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         SnackbarHost(
             hostState = snackbar,

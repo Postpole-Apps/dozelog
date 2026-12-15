@@ -199,6 +199,11 @@ object AppModule {
     fun provideCsvExporter(service: com.postpole.dozelog.export.ExportService): com.postpole.dozelog.export.CsvExporter = service
 
     @Provides
+    fun provideReportGenerator(
+        service: com.postpole.dozelog.report.ReportService,
+    ): com.postpole.dozelog.report.ReportGenerator = service
+
+    @Provides
     fun provideMinuteTicker(clock: Clock): MinuteTicker = MinuteTicker.system(clock)
 
     @Provides
