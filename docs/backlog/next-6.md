@@ -6,7 +6,7 @@ Notes for whoever files these:
 - Open issues #32, #34, #46, #50 and #53 could not be read when this was written. Before filing, compare each spec with the open and closed lists and drop any duplicate.
 - Wording rule for all copy: the only data message is that your data is stored on your device. Never say the app works without internet.
 - Every spec ends with the repo check `./gradlew assembleDebug testDebugUnitTest lint`, with the result summary pasted in the PR body.
-- Flagged: spec 5 touches the Compose test setup in `app/build.gradle.kts` and `gradle/libs.versions.toml`. No spec changes billing or the Room schema. Spec 1 defines backup format version 1 because it does not exist in code yet; specs 4 and 6 must not change it.
+- Flagged: spec 5 may touch `app/build.gradle.kts` and `gradle/libs.versions.toml`, only if a Compose test dependency is missing. No spec changes billing or the Room schema. Spec 1 defines backup format version 1 because it does not exist in code yet; specs 4 and 6 must not change it.
 
 ---
 
@@ -114,12 +114,12 @@ Notes for whoever files these:
 
 ## 5. Test coverage: Compose UI tests for Today, quick-log, timers and Pro gating
 
-**Problem.** The 96 test files cover domain logic and view models, but almost no UI behaviour: sheets can open with the wrong state, Undo can be missing and Pro-gated actions can be reachable by free users without any test failing.
+**Problem.** The 95 test files cover domain logic and view models. Only a few Compose tests exist (`ProPromptUiTest`, `TimerScreenLayoutTest`, `GrowthScreenTest`), so most UI behaviour is untested: sheets can open with the wrong state, Undo can be missing and Pro-gated actions can be reachable by free users without any test failing.
 
 **Exact behaviour.**
 - Add Robolectric-backed Compose tests (`createComposeRule`, no device needed) under `app/src/test`, using fake repositories and a fake `Entitlements`.
 - Cover: Today with empty and filled data; opening the bottle, diaper, solids and note sheets and saving; the Undo snackbar after save and after delete; History long-press "log again"; the free-limit sheet when adding a third baby; a Pro-gated action for free vs Pro users (prompt vs action); timer card start, pause and stop.
-- Add the Compose UI test dependencies through `gradle/libs.versions.toml` and `app/build.gradle.kts` only; no production code changes except `testTag`s or `Modifier.semantics` where a node cannot be found otherwise.
+- Reuse the existing setup: `createComposeRule` with Robolectric, and `ui-test-junit4` / `ui-test-manifest` are already in `gradle/libs.versions.toml` and `app/build.gradle.kts`. Follow the pattern of `ProPromptUiTest`. Change the build files only if something is missing. No production code changes except `testTag`s or `Modifier.semantics` where a node cannot be found otherwise.
 - Tests are deterministic (no sleeps; use the test clock and idling).
 
 **Acceptance criteria.**
