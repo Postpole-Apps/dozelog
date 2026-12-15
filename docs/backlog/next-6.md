@@ -6,19 +6,21 @@ Notes for whoever files these:
 - Open issues #32, #34, #46, #50 and #53 could not be read when this was written. Before filing, compare each spec with the open and closed lists and drop any duplicate.
 - Wording rule for all copy: the only data message is that your data is stored on your device. Never say the app works without internet.
 - Every spec ends with the repo check `./gradlew assembleDebug testDebugUnitTest lint`, with the result summary pasted in the PR body.
-- Flagged: spec 5 touches the Compose test setup in `app/build.gradle.kts` and `gradle/libs.versions.toml`. No spec changes billing, the Room schema or the backup format.
+- Flagged: spec 5 touches the Compose test setup in `app/build.gradle.kts` and `gradle/libs.versions.toml`. No spec changes billing or the Room schema. Spec 1 defines backup format version 1 because it does not exist in code yet; specs 4 and 6 must not change it.
 
 ---
 
-## 1. Backup and restore: round-trip, corrupt-file and version safety tests
+## 1. Backup to file and restore, with round-trip, corrupt-file and version safety tests
 
-**Problem.** Backup to and restore from a file (`BackupRepository`) is the only way to move data, because Android Auto Backup is off. A bad file, a file from a newer app version or a restore that stops halfway could wipe or corrupt a parent's log. Restore is high stakes and needs hard guarantees.
+**Problem.** The README describes Settings > Back up to file / Restore from backup file (versioned JSON, Storage Access Framework), but `main` has no `BackupRepository` and no backup or restore UI in `SettingsScreen`. Android Auto Backup is off (`allowBackup=false`), so a parent currently has no way to move or recover their log. Restore is high stakes: a bad file or a restore that stops halfway must never wipe or corrupt data.
 
 **Exact behaviour.**
+- Add `BackupRepository` and two Settings rows, "Back up to file" and "Restore from backup file", using `CreateDocument` / `OpenDocument` (no storage permissions).
+- The backup is a versioned JSON file (format version 1) with babies, entries including soft-deleted rows, timers, growth rows and settings.
 - Restore validates the whole file before it changes anything: JSON parses, the format version is known, required fields are present and counts are sane.
 - A file that is invalid, truncated, empty or from a newer format version shows a clear error message and leaves existing data untouched.
-- The restore runs in a single transaction. If it fails part way, nothing changes.
-- A successful restore shows how many babies and entries were restored. No baby names or amounts go into telemetry (only the existing `backup_imported` event).
+- The restore runs in a single Room transaction and asks for confirmation first. If it fails part way, nothing changes.
+- A successful restore shows how many babies and entries were restored. No baby names or amounts go into telemetry (use only events already in the allowlist; check `backup_created` vs `backup_exported` / `backup_imported`).
 
 **Acceptance criteria.**
 - Export then restore into an empty database gives identical babies, entries, timers, growth rows and settings.
@@ -31,7 +33,7 @@ Notes for whoever files these:
 - A test that a failure injected mid-restore rolls back.
 - Telemetry allowlist and boundary tests still pass.
 
-**Do not touch.** The backup file format and its version number, Room schema, billing, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
+**Do not touch.** Room schema, billing, `versionCode`/`versionName`, `.github/workflows`, secrets. One PR, no stacking.
 
 ---
 
