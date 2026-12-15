@@ -219,6 +219,17 @@
     <string name="growth_need_one">Add at least one measurement.</string>
     <string name="settings_pdf_report">PDF report</string>
     <string name="settings_pdf_report_hint">Feeds, sleep, diapers and growth for a doctor visit</string>
+    <string name="settings_export_data">Export data</string>
+    <string name="settings_export_data_hint">Your entries as a spreadsheet file (CSV)</string>
+    <string name="export_options_title">Export data</string>
+    <string name="export_options_body">Every entry in the range as a CSV file you can share. It is made on this phone.</string>
+    <string name="export_range_7">Last 7 days</string>
+    <string name="export_range_30">Last 30 days</string>
+    <string name="export_range_all">All</string>
+    <string name="export_empty">Nothing to export for this range</string>
+    <string name="export_failed">The file could not be created. Try again.</string>
+    <string name="export_no_app">No app on this phone can take a CSV file to share.</string>
+    <string name="export_share_title">Share export</string>
     <string name="report_options_title">PDF report</string>
     <string name="report_options_body">A summary of the entries you logged, as a PDF you can share. It is made on this phone.</string>
     <string name="report_baby">Baby</string>
