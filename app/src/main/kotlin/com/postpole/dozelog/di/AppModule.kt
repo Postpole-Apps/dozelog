@@ -192,6 +192,10 @@ object AppModule {
         TimeFormatProvider { android.text.format.DateFormat.is24HourFormat(context) }
 
     @Provides
+    fun provideCsvExporter(service: com.postpole.dozelog.export.CsvExportService): com.postpole.dozelog.export.CsvExporter =
+        service
+
+    @Provides
     fun provideMinuteTicker(clock: Clock): MinuteTicker = MinuteTicker.system(clock)
 
     @Provides

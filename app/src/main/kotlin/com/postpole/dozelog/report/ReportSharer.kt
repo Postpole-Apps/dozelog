@@ -20,10 +20,10 @@ object ReportSharer {
     }
 
     /** Returns false when no app can handle the share (or the share could not start); never throws for that. */
-    fun share(context: Context, file: File, chooserTitle: String): Boolean = try {
+    fun share(context: Context, file: File, chooserTitle: String, mimeType: String = "application/pdf"): Boolean = try {
         val uri = FileProvider.getUriForFile(context, authority(context), file)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
+            type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
