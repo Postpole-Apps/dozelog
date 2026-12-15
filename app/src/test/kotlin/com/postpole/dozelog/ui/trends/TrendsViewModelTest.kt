@@ -177,6 +177,50 @@ class TrendsViewModelTest {
         assertEquals(9 * HOUR, series.sleepMs.sum())
     }
 
+    private fun seedFeedDays(days: Int) = runBlocking {
+        (1..days).forEach { d -> env!!.entries.insert(logEntry("f$d", startAt = T0 - d * DAY, amountMl = 90.0)) }
+    }
+
+    @Test
+    fun freeUserGetsTheTeaserNeverTheNumbers() {
+        val v = vm(pro = false)
+        seedFeedDays(3)
+        v.waitFor { it.patterns == PatternsUi.Teaser }
+        assertEquals(PatternsUi.Teaser, v.state.value.patterns)
+    }
+
+    @Test
+    fun proUserGetsThePatternNumbers() {
+        val v = vm(pro = true)
+        seedFeedDays(3)
+        v.waitFor { it.patterns is PatternsUi.Ready }
+        val ready = v.state.value.patterns as PatternsUi.Ready
+        // T0 is 08:00 UTC, so the first feed of every day is at minute 480.
+        assertEquals(8 * 60, ready.patterns.typicalFirstFeedMinute)
+    }
+
+    @Test
+    fun underThreeDaysShowsNoPatternsForAFreeUser() = assertNotEnough(pro = false)
+
+    @Test
+    fun underThreeDaysShowsNoPatternsForAProUser() = assertNotEnough(pro = true)
+
+    private fun assertNotEnough(pro: Boolean) {
+        val v = vm(pro = pro)
+        seedFeedDays(2)
+        v.waitFor { it.hasFullDay }
+        assertEquals(PatternsUi.NotEnough, v.state.value.patterns)
+    }
+
+    @Test
+    fun tappingTheTeaserOpensProThroughTheHardGate() {
+        val v = vm(pro = false)
+        v.waitFor { it.series != null }
+        v.onPatternTeaserTap()
+        assertEquals(TrendsEvent.ShowPro, runBlocking { withTimeout(5_000) { v.events.first() } })
+        assertEquals(1, hardGates.get())
+    }
+
     @Test
     fun allTimeStartsOnTheFirstEntryDay() {
         val entry = logEntry("x", startAt = Instant.parse("2027-01-01T10:00:00Z").toEpochMilli(), amountMl = 50.0)

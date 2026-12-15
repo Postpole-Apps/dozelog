@@ -36,6 +36,14 @@
     <string name="trends_chart_pump">Pump volume per day</string>
     <string name="trends_chart_diapers">Diapers per day</string>
     <string name="trends_average">Average per day: %1$s</string>
+    <string name="patterns_title">Patterns</string>
+    <string name="patterns_empty">Keep logging to see patterns</string>
+    <string name="patterns_teaser">See when your baby usually sleeps and feeds.</string>
+    <string name="patterns_longest_sleep">Longest sleep stretch per night: %1$s</string>
+    <string name="patterns_feed_interval">Time between feeds: %1$s</string>
+    <string name="patterns_first_feed">Typical first feed: %1$s</string>
+    <string name="patterns_bedtime">Typical bedtime: %1$s</string>
+    <string name="patterns_basis">Based on the last 14 days.</string>
     <string name="cd_trends_chart">%1$s, %2$s</string>
     <string name="growth_empty_title">No measurements yet</string>
     <string name="growth_empty_body">Add weight, length or head size after a checkup.</string>

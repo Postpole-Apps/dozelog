@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +29,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.R
 import com.postpole.dozelog.domain.format.formatDuration
+import com.postpole.dozelog.domain.format.formatMinuteOfDay
 import com.postpole.dozelog.domain.units.formatVolume
 import com.postpole.dozelog.ui.common.EmptyState
 import com.postpole.dozelog.ui.common.MiniBarChart
@@ -47,7 +50,7 @@ fun TrendsScreen(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { if (it == TrendsEvent.ShowPro) onOpenPro() }
     }
-    TrendsContent(state, viewModel::selectRange, contentPadding)
+    TrendsContent(state, viewModel::selectRange, contentPadding, viewModel::onPatternTeaserTap)
 }
 
 @Composable
@@ -55,6 +58,7 @@ fun TrendsContent(
     state: TrendsState,
     onSelectRange: (TrendsRange) -> Unit,
     contentPadding: PaddingValues,
+    onPatternTeaserTap: () -> Unit = {},
 ) {
     val series = state.series
     if (!state.loaded) return
@@ -110,6 +114,53 @@ fun TrendsContent(
             values = series.diapers,
             average = number.format(series.diapers.sum().toDouble() / days),
         )
+        PatternsCard(state.patterns, onPatternTeaserTap)
+    }
+}
+
+@Composable
+private fun PatternsCard(patterns: PatternsUi, onTeaserTap: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(Sizes.cardPadding),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s),
+    ) {
+        Text(
+            stringResource(R.string.patterns_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        val body = MaterialTheme.typography.bodyMedium
+        val muted = MaterialTheme.colorScheme.onSurfaceVariant
+        when (patterns) {
+            PatternsUi.NotEnough -> Text(stringResource(R.string.patterns_empty), style = body, color = muted)
+            PatternsUi.Teaser -> {
+                Text(stringResource(R.string.patterns_teaser), style = body, color = muted)
+                Button(onClick = onTeaserTap, modifier = Modifier.heightIn(min = Sizes.touchTargetMin)) {
+                    Text(stringResource(R.string.upgrade_to_pro))
+                }
+            }
+            is PatternsUi.Ready -> {
+                val p = patterns.patterns
+                // A value is shown only when it is a real, positive length of time.
+                p.avgLongestSleepMs?.takeIf { it > 0 }?.let {
+                    Text(stringResource(R.string.patterns_longest_sleep, formatDuration(Duration.ofMillis(it))), style = body)
+                }
+                p.avgFeedIntervalMs?.takeIf { it > 0 }?.let {
+                    Text(stringResource(R.string.patterns_feed_interval, formatDuration(Duration.ofMillis(it))), style = body)
+                }
+                p.typicalFirstFeedMinute?.let {
+                    Text(stringResource(R.string.patterns_first_feed, formatMinuteOfDay(it, patterns.is24Hour)), style = body)
+                }
+                p.typicalBedtimeMinute?.let {
+                    Text(stringResource(R.string.patterns_bedtime, formatMinuteOfDay(it, patterns.is24Hour)), style = body)
+                }
+                Text(stringResource(R.string.patterns_basis), style = MaterialTheme.typography.labelMedium, color = muted)
+            }
+        }
     }
 }
 
