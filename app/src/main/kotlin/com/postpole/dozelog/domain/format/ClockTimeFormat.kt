@@ -17,3 +17,7 @@ fun formatClockTime(at: Instant, zone: ZoneId, is24Hour: Boolean, locale: Locale
         DateTimeFormatter.ofPattern("h:mm", locale).format(local) + " " + DateTimeFormatter.ofPattern("a", locale).format(local)
     }
 }
+
+/** A minute of the day (0..1439, clamped) as a clock time, e.g. 390 is "06:30" or "6:30 AM". */
+fun formatMinuteOfDay(minute: Int, is24Hour: Boolean, locale: Locale = Locale.getDefault()): String =
+    formatClockTime(Instant.ofEpochSecond(minute.coerceIn(0, 1439) * 60L), java.time.ZoneOffset.UTC, is24Hour, locale)

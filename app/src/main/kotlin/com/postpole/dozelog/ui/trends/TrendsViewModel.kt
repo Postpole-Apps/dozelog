@@ -10,12 +10,15 @@ import com.postpole.dozelog.data.SettingsRepository
 import com.postpole.dozelog.data.db.Baby
 import com.postpole.dozelog.data.db.BreastSegment
 import com.postpole.dozelog.data.db.LogEntry
+import com.postpole.dozelog.domain.patterns.Patterns
+import com.postpole.dozelog.domain.patterns.PatternsEngine
 import com.postpole.dozelog.domain.totals.TotalsEngine
 import com.postpole.dozelog.domain.units.VolumeUnit
 import com.postpole.dozelog.telemetry.AllowedEvent
 import com.postpole.dozelog.telemetry.AllowedParam
 import com.postpole.dozelog.telemetry.LimitParam
 import com.postpole.dozelog.telemetry.Telemetry
+import com.postpole.dozelog.ui.today.TimeFormatProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -56,6 +59,17 @@ data class TrendsSeries(
     val dayCount: Int get() = days.size
 }
 
+/** What the Patterns card shows. A free user never gets [Ready], so the numbers cannot reach the UI. */
+sealed interface PatternsUi {
+    /** Fewer than three days of data: "Keep logging", no Pro prompt. */
+    data object NotEnough : PatternsUi
+
+    /** Enough data, free user: a one-line teaser and the Pro card. */
+    data object Teaser : PatternsUi
+
+    data class Ready(val patterns: Patterns, val is24Hour: Boolean) : PatternsUi
+}
+
 data class TrendsState(
     val loaded: Boolean = false,
     val baby: Baby? = null,
@@ -64,6 +78,7 @@ data class TrendsState(
     val hasFullDay: Boolean = false,
     val series: TrendsSeries? = null,
     val volumeUnit: VolumeUnit = VolumeUnit.ML,
+    val patterns: PatternsUi = PatternsUi.NotEnough,
 )
 
 sealed interface TrendsEvent {
@@ -116,6 +131,7 @@ class TrendsViewModel internal constructor(
     private val zone: ZoneId,
     private val isPro: () -> Boolean,
     private val onHardGate: suspend () -> Unit,
+    private val is24Hour: () -> Boolean = { false },
 ) : ViewModel() {
 
     @Inject
@@ -128,10 +144,12 @@ class TrendsViewModel internal constructor(
         telemetry: Telemetry,
         clock: Clock,
         zone: ZoneId,
+        timeFormat: TimeFormatProvider,
     ) : this(
         currentBaby, entries, settings, telemetry, clock, zone,
         isPro = { billing.isPro.value },
         onHardGate = { coordinator.onHardGateShown() },
+        is24Hour = { timeFormat.is24Hour() },
     )
 
     private val range = MutableStateFlow(TrendsRange.D7)
@@ -153,7 +171,8 @@ class TrendsViewModel internal constructor(
             range,
             volumeUnit,
         ) { slice, selected, unit ->
-            val today = clock.instant().atZone(zone).toLocalDate()
+            val now = clock.instant()
+            val today = now.atZone(zone).toLocalDate()
             TrendsState(
                 loaded = true,
                 baby = baby,
@@ -161,8 +180,16 @@ class TrendsViewModel internal constructor(
                 hasFullDay = hasFullDay(slice.entries, today, zone),
                 series = buildTrends(slice.entries, slice.segments, selected, today, zone),
                 volumeUnit = unit,
+                patterns = patternsUi(PatternsEngine.compute(slice.entries, today, now, zone)),
             )
         }
+
+    /** Only a Pro user gets the numbers; a free user gets the teaser, and nothing when there is no pattern yet. */
+    private fun patternsUi(patterns: Patterns?): PatternsUi = when {
+        patterns == null -> PatternsUi.NotEnough
+        isPro() -> PatternsUi.Ready(patterns, is24Hour())
+        else -> PatternsUi.Teaser
+    }
 
     private val _events = Channel<TrendsEvent>(Channel.BUFFERED)
     val events: Flow<TrendsEvent> = _events.receiveAsFlow()
@@ -174,6 +201,14 @@ class TrendsViewModel internal constructor(
             return
         }
         telemetry.log(AllowedEvent.FREE_LIMIT_HIT, mapOf(AllowedParam.LIMIT to LimitParam.TRENDS_RANGE))
+        viewModelScope.launch {
+            onHardGate()
+            _events.send(TrendsEvent.ShowPro)
+        }
+    }
+
+    /** A free user tapped the Patterns teaser: same Pro prompt flow as a locked range. */
+    fun onPatternTeaserTap() {
         viewModelScope.launch {
             onHardGate()
             _events.send(TrendsEvent.ShowPro)
