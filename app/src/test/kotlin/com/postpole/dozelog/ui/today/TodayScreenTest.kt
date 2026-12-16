@@ -1,12 +1,22 @@
 package com.postpole.dozelog.ui.today
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.postpole.dozelog.data.baby
 import com.postpole.dozelog.data.db.Baby
 import com.postpole.dozelog.ui.theme.DozelogTheme
@@ -34,12 +44,15 @@ class TodayScreenTest {
 
     @After fun tearDown() = harness?.close() ?: Unit
 
-    private fun showToday(configure: (TodayHarness) -> Unit): TodayHarness {
+    private fun showToday(fontScale: Float = 1f, configure: (TodayHarness) -> Unit): TodayHarness {
         val h = TodayHarness(tmp.newFolder(), unconfinedMain = false).also { harness = it }
         configure(h)
         rule.setContent {
-            DozelogTheme(darkTheme = false) {
-                TodayScreen(PaddingValues(), onOpenPro = {}, showProPrompts = false, viewModel = h.vm)
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                DozelogTheme(darkTheme = false) {
+                    TodayScreen(PaddingValues(), onOpenPro = {}, showProPrompts = false, viewModel = h.vm)
+                }
             }
         }
         waitForText("Formula · milk")
@@ -109,6 +122,62 @@ class TodayScreenTest {
         rule.onNodeWithText("Ben").performClick()
         assertEquals(listOf("b"), selected)
         assertEquals(0, managed)
+    }
+
+    @Test
+    fun atFontScale2_tilesStayVisibleAndAtLeast48dp() {
+        showToday(fontScale = 2f) { it.addBaby() }
+        listOf(
+            "L / R timer", "Formula · milk", "L / R / Both", "Timer",
+            "Wet · Dirty", "Food", "Free text", "Measure",
+        ).forEach { rule.onNodeWithText(it).assertIsDisplayed().assertHeightIsAtLeast(48.dp) }
+    }
+
+    @Test
+    fun atFontScale2_runningTimerCardKeepsItsStopButton() {
+        showToday(fontScale = 2f) {
+            it.addBaby()
+            runBlocking { it.env.timers.startSleep("baby-1") }
+        }
+        waitForText("Stop")
+        rule.onNodeWithText("Stop").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun babySwitcherWithTwoBabiesIsOneLabelledButton() {
+        val babies = listOf(baby("a").copy(name = "Ana", colorTag = 0), baby("b").copy(name = "Ben", colorTag = 1))
+        rule.setContent {
+            DozelogTheme(darkTheme = false) {
+                BabySwitcher(babies[0], babies, LocalDate.of(2027, 1, 15), onSelect = {}, onManageBabies = {})
+            }
+        }
+        rule.onNodeWithContentDescription("Ana. Switch baby").assertExists().assertHasClickAction()
+    }
+
+    @Test
+    fun babySwitcherWithOneBabyIsNotAButton() {
+        val only: Baby = baby("a").copy(name = "Ana")
+        rule.setContent {
+            DozelogTheme(darkTheme = false) {
+                BabySwitcher(only, listOf(only), LocalDate.of(2027, 1, 15), onSelect = {}, onManageBabies = {})
+            }
+        }
+        rule.onAllNodesWithContentDescription("Ana. Switch baby").assertCountEquals(0)
+        rule.onNodeWithText("Ana").assertHasNoClickAction()
+    }
+
+    @Test
+    fun atFontScale2_babySwitcherStaysAtLeast48dp() {
+        val babies = listOf(baby("a").copy(name = "Ana", colorTag = 0), baby("b").copy(name = "Ben", colorTag = 1))
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                DozelogTheme(darkTheme = false) {
+                    BabySwitcher(babies[0], babies, LocalDate.of(2027, 1, 15), onSelect = {}, onManageBabies = {})
+                }
+            }
+        }
+        rule.onNodeWithContentDescription("Ana. Switch baby").assertHeightIsAtLeast(48.dp)
     }
 
     @Test

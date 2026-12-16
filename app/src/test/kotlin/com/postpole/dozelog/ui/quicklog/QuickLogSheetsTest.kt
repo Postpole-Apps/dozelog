@@ -1,6 +1,18 @@
 package com.postpole.dozelog.ui.quicklog
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -59,6 +71,34 @@ class QuickLogSheetsTest {
         rule.onNodeWithText("Save").assertIsNotEnabled()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Save").assertIsEnabled()
+    }
+
+    @Test
+    fun atFontScale2_bottleSheetKeepsItsControlsAtLeast48dp() {
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                DozelogTheme(darkTheme = false) {
+                    BottleSheet(env, VolumeUnit.ML, lastBottleMl = 10.0, onDismiss = {}, onSave = { _, _, _, _ -> })
+                }
+            }
+        }
+        rule.onNodeWithText("Save").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithContentDescription("Less").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        rule.onNodeWithContentDescription("More").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun atFontScale2_solidsSheetKeepsSaveReachable() {
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                DozelogTheme(darkTheme = false) {
+                    SolidsSheet(env, onDismiss = {}, onSave = { _, _, _, _, _ -> })
+                }
+            }
+        }
+        rule.onNodeWithText("Save").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
 
     @Test
@@ -136,6 +176,17 @@ class QuickLogSheetsTest {
         waitFor("Undo")
         waitFor("Bottle saved")
         assertEquals(EntryType.BOTTLE, h.allEntries().single().type)
+    }
+
+    /** Undo is a snackbar action: a focusable button that TalkBack announces with "<type> saved", so it needs no custom action. */
+    @Test
+    fun undoIsAClickableButtonNodeForTalkBack() {
+        showToday()
+        rule.onNodeWithText("Formula · milk").performClick()
+        waitFor("Save")
+        rule.onNodeWithText("Save").performClick()
+        waitFor("Undo")
+        rule.onNodeWithText("Undo").assertHasClickAction().assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
     }
 
     @Test

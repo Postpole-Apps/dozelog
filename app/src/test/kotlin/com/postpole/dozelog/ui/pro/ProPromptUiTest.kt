@@ -157,6 +157,23 @@ class ProPromptUiTest {
         rule.onNodeWithContentDescription("Close").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
     }
 
+    @Test fun card_atFontScale2_buttonsStayAtLeast48dp() {
+        rule.setContent {
+            Themed(fontScale = 2f) {
+                ProPromptCard(
+                    trigger = ProTrigger.GROWTH_LOGGED,
+                    price = "TEST_PRICE",
+                    trendsPreview = null,
+                    onCta = { ctaTaps += Unit },
+                    onDismiss = { dismissals += it },
+                )
+            }
+        }
+        rule.onNodeWithContentDescription("Close").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithText("Not now").assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithText("Get Pro · TEST_PRICE").assertHeightIsAtLeast(48.dp)
+    }
+
     @Test fun sheet_buttonsReportTheirDismissMethod() {
         showSheet("TEST_PRICE")
         rule.onNodeWithContentDescription("Close").performClick()
