@@ -84,5 +84,26 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/dozelog_widget_info" />
         </receiver>
+        <!-- Quick Settings tiles (Pro): start or stop a sleep or feed timer. The system binds them, so they are exported. -->
+        <service
+            android:name=".tiles.SleepTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_timer"
+            android:label="@string/qs_tile_sleep"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".tiles.FeedTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_timer"
+            android:label="@string/qs_tile_feed"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

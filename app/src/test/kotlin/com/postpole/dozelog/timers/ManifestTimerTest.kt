@@ -52,9 +52,13 @@ class ManifestTimerTest {
         assertFalse(perms.any { it == "android.permission.SCHEDULE_EXACT_ALARM" || it == "android.permission.USE_EXACT_ALARM" })
     }
 
-    @Test fun theAppDeclaresNoServiceOfItsOwn() {
+    @Test fun theAppDeclaresNoServiceOfItsOwn_exceptTheTwoQuickSettingsTiles() {
         val own = source.all("service").filter { it.getAttributeNS("http://schemas.android.com/tools", "node") != "remove" }
-        assertEquals(emptyList<String>(), own.map { it.attr("name") })
+        assertEquals(listOf(".tiles.SleepTileService", ".tiles.FeedTileService"), own.map { it.attr("name") })
+        for (tile in own) {
+            assertEquals("android.permission.BIND_QUICK_SETTINGS_TILE", tile.attr("permission"))
+            assertEquals("", tile.attr("foregroundServiceType"))
+        }
     }
 
     @Test fun theTimerReceiversAreNotExported() {
