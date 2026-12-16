@@ -66,7 +66,8 @@ data class TimerUiState(
     val replace: ReplaceRequest? = null,
     val confirmDiscard: Boolean = false,
     val volumeUnit: VolumeUnit = VolumeUnit.ML,
-    val notifPermissionAsked: Boolean = true,
+    /** Starts at the limit so nothing asks before the setting has loaded. */
+    val notifDenialCount: Int = NotificationPermissionPolicy.MAX_DENIALS,
     val notifCardDismissedAt: Long? = null,
 )
 
@@ -115,13 +116,13 @@ class TimerViewModel @Inject constructor(
         snapshot,
         local,
         settings.volumeUnit,
-        settings.notifPermissionAsked,
+        settings.notifDenialCount,
         settings.notifDeniedDismissedAt,
-    ) { snap, l, unit, asked, dismissedAt ->
+    ) { snap, l, unit, denials, dismissedAt ->
         TimerUiState(
             loaded = true, kind = kind, snapshot = snap, pumpMode = l.pumpMode, sleepPlace = l.sleepPlace,
             sleepNote = l.sleepNote, sheet = l.sheet, replace = l.replace, confirmDiscard = l.confirmDiscard,
-            volumeUnit = unit, notifPermissionAsked = asked, notifCardDismissedAt = dismissedAt,
+            volumeUnit = unit, notifDenialCount = denials,notifCardDismissedAt = dismissedAt,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), TimerUiState(kind = kind))
 
@@ -283,8 +284,9 @@ class TimerViewModel @Inject constructor(
 
     // ---- notification permission -------------------------------------------------------------
 
-    fun markNotifAsked() {
-        viewModelScope.launch { settings.setNotifPermissionAsked() }
+    /** The system prompt was refused. The timer keeps running; the "Notifications are off" card shows. */
+    fun onNotifDenied() {
+        viewModelScope.launch { settings.recordNotifDenied() }
     }
 
     fun dismissNotifCard() {

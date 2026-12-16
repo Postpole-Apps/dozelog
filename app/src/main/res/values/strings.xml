@@ -318,6 +318,13 @@
     <string name="entry_type_sleep">Sleep</string>
     <string name="notif_denied_body">Notifications are off, so the timer only shows inside the app.</string>
     <string name="notif_open_settings">Open settings</string>
+    <string name="notif_off_title">Notifications are off</string>
+    <string name="notif_off_reminder_body">Feed reminders can\'t reach you until you allow notifications. Timers still run in the app.</string>
+    <string name="notif_rationale">Notifications let a running timer and your feed reminders reach you when the app is closed.</string>
+    <string name="notif_rationale_continue">Continue</string>
+    <string name="notif_rationale_not_now">Not now</string>
+    <string name="empty_action_log_diaper">Log a diaper</string>
+    <string name="empty_action_add_measurement">Add a measurement</string>
     <string name="timer_side_text">%1$s side</string>
     <string name="timer_sides_format">L %1$s · R %2$s</string>
     <string name="state_on">On</string>

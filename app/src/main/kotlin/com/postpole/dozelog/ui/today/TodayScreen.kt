@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -256,7 +257,7 @@ fun TodayContent(
             }
         }
         if (state.firstRun) {
-            item(key = "first-run") { FirstRunCard(margin) }
+            item(key = "first-run") { FirstRunCard(margin, onLogFirst = { onTile(QuickLog.DIAPER) }) }
         }
         item(key = "quick-log-label") {
             Text(
@@ -271,7 +272,7 @@ fun TodayContent(
 }
 
 @Composable
-private fun FirstRunCard(modifier: Modifier) {
+private fun FirstRunCard(modifier: Modifier, onLogFirst: () -> Unit) {
     Column(
         modifier
             .fillMaxWidth()
@@ -282,6 +283,12 @@ private fun FirstRunCard(modifier: Modifier) {
     ) {
         Text(stringResource(R.string.today_empty_title), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.today_empty_body), style = MaterialTheme.typography.bodyMedium)
+        androidx.compose.material3.Button(
+            onClick = onLogFirst,
+            modifier = Modifier.padding(top = Spacing.s).heightIn(min = Sizes.buttonHeight),
+        ) {
+            Text(stringResource(R.string.empty_action_log_diaper))
+        }
         Text(
             stringResource(R.string.privacy_line),
             style = MaterialTheme.typography.bodySmall,

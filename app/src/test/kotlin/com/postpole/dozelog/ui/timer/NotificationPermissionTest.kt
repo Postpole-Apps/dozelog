@@ -30,32 +30,41 @@ class NotificationPermissionTest {
     private val api32 = 32
     private val day = 24L * 60 * 60 * 1000
 
-    @Test fun requestedOnTheFirstTimerStart_onApi33AndUp() {
-        assertTrue(NotificationPermissionPolicy.shouldRequestOnTimerStart(api33, alreadyAsked = false, granted = false))
-        assertTrue(NotificationPermissionPolicy.shouldRequestOnTimerStart(36, alreadyAsked = false, granted = false))
+    @Test fun firstAsk_onApi33AndUp() {
+        assertTrue(NotificationPermissionPolicy.shouldRequest(api33, denialCount = 0, granted = false))
+        assertTrue(NotificationPermissionPolicy.shouldRequest(36, denialCount = 0, granted = false))
     }
 
-    @Test fun notRequestedBelowApi33_whenAlreadyAsked_orWhenGranted() {
-        assertFalse(NotificationPermissionPolicy.shouldRequestOnTimerStart(api32, alreadyAsked = false, granted = false))
-        assertFalse(NotificationPermissionPolicy.shouldRequestOnTimerStart(api33, alreadyAsked = true, granted = false))
-        assertFalse(NotificationPermissionPolicy.shouldRequestOnTimerStart(api33, alreadyAsked = false, granted = true))
+    @Test fun oneDenial_stillAsksAgainInContext() {
+        assertTrue(NotificationPermissionPolicy.shouldRequest(api33, denialCount = 1, granted = false))
     }
 
-    @Test fun askedOnlyOnce_acrossTimerStarts() = runBlocking {
+    @Test fun twoDenials_neverAsksAgain() {
+        assertFalse(NotificationPermissionPolicy.shouldRequest(api33, denialCount = 2, granted = false))
+        assertFalse(NotificationPermissionPolicy.shouldRequest(api33, denialCount = 5, granted = false))
+    }
+
+    @Test fun granted_orBelowApi33_neverAsks() {
+        assertFalse(NotificationPermissionPolicy.shouldRequest(api33, denialCount = 0, granted = true))
+        assertFalse(NotificationPermissionPolicy.shouldRequest(api32, denialCount = 0, granted = false))
+    }
+
+    @Test fun denialsAreCounted_andStopTheAsking() = runBlocking {
         val settings = settings()
         var requests = 0
-        repeat(3) {
-            val asked = settings.notifPermissionAsked.first()
-            if (NotificationPermissionPolicy.shouldRequestOnTimerStart(api33, asked, granted = false)) {
+        repeat(4) {
+            val denials = settings.notifDenialCount.first()
+            if (NotificationPermissionPolicy.shouldRequest(api33, denials, granted = false)) {
                 requests++
-                settings.setNotifPermissionAsked() // what the timer screen does before it launches the system dialog
+                settings.recordNotifDenied() // what the screens do when the system dialog is refused
             }
         }
-        assertEquals(1, requests)
+        assertEquals(2, requests)
+        assertEquals(2, settings.notifDenialCount.first())
     }
 
-    @Test fun neverAtLaunch_theFlagStartsFalse_andOnlyTheTimerScreenAsks() = runBlocking {
-        assertFalse(settings().notifPermissionAsked.first())
+    @Test fun neverAtLaunch_theCountStartsAtZero_andOnlyTheTimerScreenAndSettingsAsk() = runBlocking {
+        assertEquals(0, settings().notifDenialCount.first())
         // The request lives in the timer host and, on an explicit tap, the Settings feed reminder switch;
         // the launch path (Application, MainActivity, nav host) never asks.
         val main = File("src/main/kotlin/com/postpole/dozelog")

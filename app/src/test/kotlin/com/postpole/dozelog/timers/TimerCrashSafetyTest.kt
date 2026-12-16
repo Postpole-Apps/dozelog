@@ -108,8 +108,8 @@ class TimerCrashSafetyTest {
         assertEquals(1, e.timers.running("baby-1").size)
         assertTrue(e.sink.nonFatals.isEmpty())
         // The permission policy asks in context, once, and only while not granted.
-        assertTrue(NotificationPermissionPolicy.shouldRequestOnTimerStart(sdkInt = 34, alreadyAsked = false, granted = false))
-        assertFalse(NotificationPermissionPolicy.shouldRequestOnTimerStart(sdkInt = 34, alreadyAsked = true, granted = false))
+        assertTrue(NotificationPermissionPolicy.shouldRequest(sdkInt = 34, denialCount = 0, granted = false))
+        assertFalse(NotificationPermissionPolicy.shouldRequest(sdkInt = 34, denialCount = 2, granted = false))
         assertTrue(NotificationPermissionPolicy.shouldShowDeniedCard(notificationsEnabled = false, dismissedAt = null, now = T0))
     }
 

@@ -39,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +67,7 @@ import com.postpole.dozelog.ui.common.rowDescription
 import com.postpole.dozelog.ui.common.rowSemantics
 import com.postpole.dozelog.ui.quicklog.BottleSheet
 import com.postpole.dozelog.ui.quicklog.DiaperSheet
+import com.postpole.dozelog.ui.quicklog.EmptyStateLogSheet
 import com.postpole.dozelog.ui.quicklog.GrowthEntrySheet
 import com.postpole.dozelog.ui.quicklog.NoteSheet
 import com.postpole.dozelog.ui.quicklog.SolidsSheet
@@ -94,6 +96,7 @@ fun HistoryScreen(
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalContext.current.resources
     var editing by remember { mutableStateOf<HistoryItem?>(null) }
+    var logging by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -137,6 +140,7 @@ fun HistoryScreen(
                     onEdit = { editing = it },
                     onDelete = viewModel::delete,
                     onLogAgain = viewModel::logAgain,
+                    onLogFirst = { logging = true },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -148,6 +152,7 @@ fun HistoryScreen(
                 .padding(bottom = (contentPadding.calculateBottomPadding() - Sizes.fabGap / 2).coerceAtLeast(0.dp))
                 .padding(horizontal = Sizes.screenMargin),
         )
+        if (logging) EmptyStateLogSheet(onDismiss = { logging = false })
         editing?.let { item ->
             val env = remember(item.id) { viewModel.env() }
             val dismiss = { editing = null }
@@ -197,6 +202,7 @@ fun HistoryContent(
     onDelete: (HistoryItem) -> Unit,
     modifier: Modifier = Modifier,
     onLogAgain: (HistoryItem) -> Unit = {},
+    onLogFirst: () -> Unit = {},
 ) {
     if (state.days.isEmpty()) {
         EmptyState(
@@ -205,6 +211,8 @@ fun HistoryContent(
             body = stringResource(R.string.history_empty_body),
             contentPadding = contentPadding,
             modifier = modifier,
+            actionLabel = stringResource(R.string.empty_action_log_diaper),
+            onAction = onLogFirst,
         )
         return
     }

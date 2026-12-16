@@ -64,21 +64,20 @@ fun TimerHost(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val notificationsEnabled = rememberNotificationsEnabled()
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    var showRationale by rememberSaveable { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationsEnabled.value = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (!granted) viewModel.onNotifDenied()
     }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                // In context: the first timer start asks once, never at launch.
+                // In context: a timer start explains first, then asks, never at launch. The timer runs either way.
                 TimerEvent.Started -> {
-                    val asked = viewModel.state.value.notifPermissionAsked
-                    if (NotificationPermissionPolicy.shouldRequestOnTimerStart(Build.VERSION.SDK_INT, asked, notificationsEnabled.value)) {
-                        viewModel.markNotifAsked()
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
+                    val denials = viewModel.state.value.notifDenialCount
+                    if (NotificationPermissionPolicy.shouldRequest(Build.VERSION.SDK_INT, denials, notificationsEnabled.value)) {
+                        showRationale = true
                     }
                 }
                 TimerEvent.Saved -> {
@@ -112,6 +111,18 @@ fun TimerHost(
     }
 
     content(state, nowMs, nightDim, callbacks, notice)
+
+    if (showRationale) {
+        NotificationRationaleDialog(
+            onContinue = {
+                showRationale = false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            onNotNow = { showRationale = false },
+        )
+    }
 
     state.replace?.let {
         AlertDialog(
