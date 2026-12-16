@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -63,7 +64,7 @@ class HistoryViewModelTest {
 
     private val jan15 = LocalDate.of(2027, 1, 15)
 
-    private fun vm(zone: ZoneId = ZoneOffset.UTC): HistoryViewModel {
+    private fun vm(zone: ZoneId = ZoneOffset.UTC, pro: Boolean = false): HistoryViewModel {
         val e = DbEnv(tmp.newFolder()).also { env = it }
         runBlocking { e.babies.add(baby("baby-1")) }
         val settings = SettingsRepository(e.settingsStore)
@@ -77,6 +78,7 @@ class HistoryViewModelTest {
             zone = zone,
             timeFormat = TimeFormatProvider { true },
             random = kotlin.random.Random(1),
+            isPro = kotlinx.coroutines.flow.flowOf(pro),
         ).also { scope.launch { it.state.collect {} } }
     }
 
@@ -99,6 +101,54 @@ class HistoryViewModelTest {
         assertEquals(listOf(jan15, jan15.minusDays(1)), v.state.value.days.map { it.day })
         assertEquals(listOf("b", "g", "a"), v.state.value.days[0].items.map { it.id })
         assertEquals(listOf("c"), v.state.value.days[1].items.map { it.id })
+    }
+
+    private fun seedNotes(v: HistoryViewModel) {
+        runBlocking {
+            env!!.entries.insert(logEntry("recent", type = EntryType.NOTE, startAt = T0 - 2 * DAY).copy(note = "Fever night"))
+            env!!.entries.insert(logEntry("old", type = EntryType.NOTE, startAt = T0 - 40 * DAY).copy(note = "Old fever"))
+            env!!.entries.insert(logEntry("diaper", type = EntryType.DIAPER, startAt = T0).copy(diaperKind = DiaperKind.WET))
+        }
+        v.waitFor { it.hasAnyItems && it.ids().size == 3 }
+    }
+
+    @Test
+    fun freeSearchStopsAtThirtyDaysAndOffersPro() {
+        val v = vm(pro = false)
+        seedNotes(v)
+        v.setQuery("fever")
+        v.waitFor { it.query == "fever" }
+        assertEquals(listOf("recent"), v.state.value.ids())
+        assertTrue(v.state.value.olderMatchesHidden)
+    }
+
+    @Test
+    fun proSearchCoversAllTime() {
+        val v = vm(pro = true)
+        seedNotes(v)
+        v.setQuery("fever")
+        v.waitFor { it.query == "fever" }
+        assertEquals(setOf("recent", "old"), v.state.value.ids().toSet())
+        assertFalse(v.state.value.olderMatchesHidden)
+    }
+
+    @Test
+    fun filterKeepsDayTotalsAndNoMatchShowsEmptyListUntilCleared() {
+        val v = vm(pro = true)
+        seedNotes(v)
+        v.setFilter(com.postpole.dozelog.domain.history.HistoryFilter.DIAPERS)
+        v.waitFor { it.filter == com.postpole.dozelog.domain.history.HistoryFilter.DIAPERS }
+        assertEquals(listOf("diaper"), v.state.value.ids())
+
+        v.setQuery("zzz")
+        v.waitFor { it.query == "zzz" }
+        assertTrue(v.state.value.days.isEmpty())
+        assertTrue(v.state.value.narrowed)
+        assertTrue(v.state.value.hasAnyItems)
+
+        v.clearFilters()
+        v.waitFor { !it.narrowed }
+        assertEquals(3, v.state.value.ids().size)
     }
 
     @Test
