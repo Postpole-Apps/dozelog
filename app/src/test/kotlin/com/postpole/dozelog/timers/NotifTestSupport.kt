@@ -18,6 +18,7 @@ class NotifEnv(dir: File, babyNames: List<String> = listOf("Zoe")) : AutoCloseab
     val env = DbEnv(dir)
     val sink = RecordingSink()
     private val telemetry = GuardedTelemetry(sink, debug = true)
+    val guarded: com.postpole.dozelog.telemetry.Telemetry get() = telemetry
     val timers = env.timerRepo(telemetry)
     val notifier = TimerNotifier(context, timers, env.babies, telemetry, env.clock)
     val actions = TimerActionHandler(timers, notifier, env.babies)

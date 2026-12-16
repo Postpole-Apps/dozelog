@@ -358,6 +358,9 @@
     <string name="restore_backup_wrong_app">That file is from a different app. Nothing was changed.</string>
     <string name="restore_backup_newer">That backup was made by a newer version of this app. Update the app and try again. Nothing was changed.</string>
     <string name="restore_backup_write_failed">Couldn\'t restore the backup. Nothing was changed.</string>
+    <string name="qs_tile_sleep">Sleep</string>
+    <string name="qs_tile_feed">Feed</string>
+    <string name="qs_tile_running">Running</string>
     <string name="widget_description">Time since the last feed, plus today\'s feeds and sleep</string>
     <string name="widget_since_feed">Last feed %1$s ago</string>
     <string name="widget_no_feed">No feed logged yet</string>
