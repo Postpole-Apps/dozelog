@@ -5,6 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.postpole.dozelog.R
 import com.postpole.dozelog.ads.PromptScreen
 import com.postpole.dozelog.ads.PromptTriggers
+import com.postpole.dozelog.billing.BillingRepository
+import com.postpole.dozelog.domain.summary.SummaryDay
+import com.postpole.dozelog.domain.summary.SummaryFormatter
 import com.postpole.dozelog.data.CurrentBabySource
 import com.postpole.dozelog.data.EntryRepository
 import com.postpole.dozelog.data.GrowthRepository
@@ -44,6 +47,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -143,6 +147,15 @@ sealed interface TodayEvent {
 
     /** Stopping this timer needs a sheet (end time or pump volume): open its timer screen. */
     data class OpenTimer(val kind: TimerKind, val babyId: String) : TodayEvent
+
+    /** A summary is ready: the screen hands [text] to the share sheet. */
+    data class Share(val text: String) : TodayEvent
+
+    /** Nothing is logged in the range: show "Nothing logged yet", no share sheet. */
+    data object NothingToShare : TodayEvent
+
+    /** A free user asked for the 7-day summary: show the Pro gate. */
+    data object ProRequired : TodayEvent
 }
 
 /** Everything the chips, totals and timeline show, from one slice of entries. Pure: no clock of its own. */
@@ -218,7 +231,7 @@ fun buildTimeline(entries: List<LogEntry>, day: LocalDate, zone: ZoneId): Timeli
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class TodayViewModel @Inject constructor(
+class TodayViewModel(
     private val currentBaby: CurrentBabySource,
     private val entries: EntryRepository,
     private val growth: GrowthRepository,
@@ -232,7 +245,29 @@ class TodayViewModel @Inject constructor(
     ticker: MinuteTicker,
     private val timeFormat: TimeFormatProvider,
     private val random: Random,
+    private val isPro: () -> Boolean,
 ) : ViewModel() {
+    @Inject constructor(
+        currentBaby: CurrentBabySource,
+        entries: EntryRepository,
+        growth: GrowthRepository,
+        timers: TimerRepository,
+        timerSaved: TimerSavedBus,
+        settings: SettingsRepository,
+        telemetry: Telemetry,
+        triggers: PromptTriggers,
+        clock: Clock,
+        zone: ZoneId,
+        ticker: MinuteTicker,
+        timeFormat: TimeFormatProvider,
+        random: Random,
+        billing: BillingRepository,
+    ) : this(
+        currentBaby, entries, growth, timers, timerSaved, settings, telemetry, triggers, clock, zone, ticker,
+        timeFormat, random, { billing.isPro.value },
+    )
+
+    private val volumeUnit = settings.volumeUnit
 
     private val now: StateFlow<Instant> = ticker.ticks().stateIn(viewModelScope, SharingStarted.Eagerly, clock.instant())
 
@@ -322,6 +357,68 @@ class TodayViewModel @Inject constructor(
                 _events.send(TodayEvent.SaveFailed)
             }
         }
+    }
+
+    /** Free: today's summary as text. */
+    fun shareToday(appName: String, defaultBabyName: String) = share(SHARE_TODAY_DAYS, appName, defaultBabyName)
+
+    /** Pro: one line per day for the last 7 days. A free user gets the Pro gate and nothing is built. */
+    fun shareWeek(appName: String, defaultBabyName: String) {
+        if (!isPro()) {
+            _events.trySend(TodayEvent.ProRequired)
+            return
+        }
+        share(SHARE_WEEK_DAYS, appName, defaultBabyName)
+    }
+
+    private fun share(dayCount: Int, appName: String, defaultBabyName: String) {
+        val baby = state.value.baby ?: run {
+            _events.trySend(TodayEvent.NothingToShare)
+            return
+        }
+        viewModelScope.launch {
+            val event = try {
+                val today = clock.instant().atZone(zone).toLocalDate()
+                val first = today.minusDays(dayCount - 1L)
+                val slice = entries.observeRange(
+                    baby.id,
+                    first.minusDays(1).atStartOfDay(zone).toInstant(),
+                    TotalsEngine.dayRange(today, zone).end,
+                ).first()
+                val days = (0 until dayCount).map { summaryDay(first.plusDays(it.toLong()), slice.entries, slice.segments) }
+                val name = baby.name.trim().takeIf { it.isNotEmpty() && it != defaultBabyName }
+                val volume = volumeUnit.first()
+                val text = if (dayCount == SHARE_TODAY_DAYS) {
+                    SummaryFormatter.today(days.last(), name, volume, timeFormat.is24Hour(), zone, appName)
+                } else {
+                    SummaryFormatter.week(days, name, volume, appName)
+                }
+                if (text == null) TodayEvent.NothingToShare else TodayEvent.Share(text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                telemetry.recordNonFatal(e)
+                TodayEvent.NothingToShare
+            }
+            _events.send(event)
+        }
+    }
+
+    private fun summaryDay(
+        day: LocalDate,
+        all: List<LogEntry>,
+        segments: List<com.postpole.dozelog.data.db.BreastSegment>,
+    ): SummaryDay {
+        val range = TotalsEngine.dayRange(day, zone)
+        val from = range.start.toEpochMilli()
+        val to = range.end.toEpochMilli()
+        val inDay = all.filter { it.endAt != null && it.startAt in from until to }
+        return SummaryDay(
+            date = day,
+            totals = TotalsEngine.dayTotals(all, segments, day, zone),
+            lastFeedAt = TotalsEngine.previousFeedAt(inDay),
+            lastDiaperAt = inDay.filter { it.type == EntryType.DIAPER }.maxOfOrNull { it.startAt }?.let(Instant::ofEpochMilli),
+        )
     }
 
     fun today(): LocalDate = clock.instant().atZone(zone).toLocalDate()
@@ -434,6 +531,8 @@ class TodayViewModel @Inject constructor(
 
     private companion object {
         const val HISTORY_DAYS = 7L
+        const val SHARE_TODAY_DAYS = 1
+        const val SHARE_WEEK_DAYS = 7
         const val SECONDS_PER_MINUTE = 60
         const val STOP_TIMEOUT_MS = 5_000L
     }

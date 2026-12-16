@@ -16,6 +16,10 @@
     <string name="privacy_line">Your data is stored on your device.</string>
     <string name="disclaimer">%1$s is a record-keeping tool, not a medical device. Talk to your doctor about your baby\'s health.</string>
     <string name="today_empty_title">Nothing logged yet</string>
+    <string name="share_today">Share today</string>
+    <string name="share_week">Share last 7 days</string>
+    <string name="share_summary_chooser">Share summary</string>
+    <string name="share_nothing_logged">Nothing logged yet</string>
     <string name="today_empty_body">Your first entry will show up here.</string>
     <string name="history_empty_title">No entries yet</string>
     <string name="history_empty_body">Entries you log on Today show up here.</string>
