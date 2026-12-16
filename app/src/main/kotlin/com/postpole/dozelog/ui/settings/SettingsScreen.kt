@@ -89,9 +89,9 @@ fun SettingsScreen(
     // Storage Access Framework: no storage permission. A cancelled picker returns a null Uri.
     val backupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(BackupRepository.MIME_TYPE),
-    ) { uri -> uri?.let(viewModel::backUpTo) }
+    ) { uri -> viewModel.backUpTo(uri) }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(viewModel::restoreBackupFrom)
+        viewModel.restoreBackupFrom(uri)
     }
     var showInterval by rememberSaveable { mutableStateOf(false) }
     var showTheme by rememberSaveable { mutableStateOf(false) }

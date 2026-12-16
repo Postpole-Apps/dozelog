@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -64,44 +63,75 @@ class BackupRepository @Inject constructor(
         val (babies, entries, segments, growth) = transactor.inTransaction {
             Snapshot(backupDao.allBabies(), backupDao.allEntries(), backupDao.allSegments(), backupDao.allGrowth())
         }
-        val root = JSONObject()
-            .put("formatVersion", FORMAT_VERSION)
-            .put("appId", APP_ID)
-            .put("settings", settingsJson())
-            .put("babies", JSONArray().also { a -> babies.forEach { a.put(it.toJson()) } })
-            .put("entries", JSONArray().also { a -> entries.forEach { a.put(it.toJson()) } })
-            .put("segments", JSONArray().also { a -> segments.forEach { a.put(it.toJson()) } })
-            .put("growth", JSONArray().also { a -> growth.forEach { a.put(it.toJson()) } })
-        out.write(root.toString().toByteArray(Charsets.UTF_8))
-        out.flush()
+        // Same document and key order as before, written row by row instead of as one big string.
+        val w = out.bufferedWriter(Charsets.UTF_8)
+        w.write("{\"formatVersion\":$FORMAT_VERSION,\"appId\":${JSONObject.quote(APP_ID)},\"settings\":")
+        w.write(settingsJson().toString())
+        writeArray(w, "babies", babies) { it.toJson() }
+        writeArray(w, "entries", entries) { it.toJson() }
+        writeArray(w, "segments", segments) { it.toJson() }
+        writeArray(w, "growth", growth) { it.toJson() }
+        w.write("}")
+        w.flush()
     }
 
-    /** Validates [input] completely, then merges it. A failure changes nothing. */
-    suspend fun restore(input: InputStream): RestoreResult {
-        val bytes = try {
+    private fun <T> writeArray(w: java.io.Writer, key: String, rows: List<T>, json: (T) -> JSONObject) {
+        w.write(",\"$key\":[")
+        rows.forEachIndexed { i, row ->
+            if (i > 0) w.write(",")
+            w.write(json(row).toString())
+        }
+        w.write("]")
+    }
+
+    /**
+     * Validates [input] completely, then merges it. A failure changes nothing. Unexpected failures are passed to
+     * [onError] (the caller reports them without free text); expected rejections of a bad file are not.
+     */
+    suspend fun restore(input: InputStream, onError: (Throwable) -> Unit = {}): RestoreResult {
+        // The text is read once (no separate byte array), so a large valid file is not held twice.
+        val text = try {
             readLimited(input)
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            onError(e)
             return RestoreResult.Failed(RestoreFailure.UNREADABLE)
+        } catch (e: SecurityException) {
+            onError(e)
+            return RestoreResult.Failed(RestoreFailure.UNREADABLE)
+        } catch (e: OutOfMemoryError) {
+            onError(e)
+            return RestoreResult.Failed(RestoreFailure.TOO_LARGE)
         } ?: return RestoreResult.Failed(RestoreFailure.TOO_LARGE)
 
         val parsed = try {
-            parse(bytes)
+            parse(text)
         } catch (e: BackupRejected) {
             return RestoreResult.Failed(e.reason)
         } catch (_: JSONException) {
             return RestoreResult.Failed(RestoreFailure.INVALID)
+        } catch (e: OutOfMemoryError) {
+            onError(e)
+            return RestoreResult.Failed(RestoreFailure.TOO_LARGE)
         }
 
-        return try {
+        try {
             transactor.inTransaction { merge(parsed) }
-            applySettings(parsed.settings)
-            RestoreResult.Success(parsed.babies.size, parsed.entries.size, parsed.segments.size, parsed.growth.size)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // The transaction rolled back; nothing was written. No message: it could carry user data.
-            RestoreResult.Failed(RestoreFailure.WRITE_FAILED)
+            onError(e)
+            return RestoreResult.Failed(RestoreFailure.WRITE_FAILED)
         }
+        try {
+            applySettings(parsed.settings)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The data is merged; only the unit/theme preferences could not be saved.
+            onError(e)
+        }
+        return RestoreResult.Success(parsed.babies.size, parsed.entries.size, parsed.segments.size, parsed.growth.size)
     }
 
     private suspend fun merge(b: Parsed) {
@@ -148,19 +178,46 @@ class BackupRepository @Inject constructor(
 
     // ---- reading ----
 
-    /** The bytes of [input], or null when it holds more than [MAX_BYTES]. */
-    private fun readLimited(input: InputStream): ByteArray? {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(64 * 1024)
-        var total = 0L
-        while (true) {
-            val n = input.read(buf)
-            if (n < 0) break
-            total += n
-            if (total > MAX_BYTES) return null
-            out.write(buf, 0, n)
+    /** The UTF-8 text of [input], or null when it holds more than [MAX_BYTES] bytes. */
+    private fun readLimited(input: InputStream): String? {
+        val counted = LimitedInputStream(input, MAX_BYTES)
+        val text = StringBuilder()
+        val reader = counted.reader(Charsets.UTF_8)
+        val buf = CharArray(32 * 1024)
+        try {
+            while (true) {
+                val n = reader.read(buf)
+                if (n < 0) break
+                text.append(buf, 0, n)
+            }
+        } catch (_: TooLarge) {
+            return null
         }
-        return out.toByteArray()
+        return text.toString()
+    }
+
+    private class TooLarge : RuntimeException()
+
+    /** Fails with [TooLarge] as soon as more than [limit] bytes have been read. */
+    private class LimitedInputStream(private val source: InputStream, private val limit: Long) : InputStream() {
+        private var total = 0L
+
+        override fun read(): Int {
+            val b = source.read()
+            if (b >= 0) count(1)
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val n = source.read(b, off, len)
+            if (n > 0) count(n)
+            return n
+        }
+
+        private fun count(n: Int) {
+            total += n
+            if (total > limit) throw TooLarge()
+        }
     }
 
     private class BackupRejected(val reason: RestoreFailure) : Exception()
@@ -191,8 +248,8 @@ class BackupRepository @Inject constructor(
 
     private fun invalid(): Nothing = throw BackupRejected(RestoreFailure.INVALID)
 
-    private fun parse(bytes: ByteArray): Parsed {
-        val root = JSONObject(String(bytes, Charsets.UTF_8))
+    private fun parse(text: String): Parsed {
+        val root = JSONObject(text)
         if (root.opt("appId") != APP_ID) throw BackupRejected(RestoreFailure.WRONG_APP)
         val version = (root.opt("formatVersion") as? Number)?.toLong() ?: invalid()
         if (version > FORMAT_VERSION) throw BackupRejected(RestoreFailure.NEWER_FORMAT)
