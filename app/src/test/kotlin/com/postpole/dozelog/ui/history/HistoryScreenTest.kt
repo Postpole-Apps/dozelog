@@ -1,6 +1,8 @@
 package com.postpole.dozelog.ui.history
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -150,5 +152,43 @@ class HistoryScreenTest {
         val offenders = java.io.File("src/main/kotlin/com/postpole/dozelog/ui/history").walkTopDown()
             .filter { it.extension == "kt" && it.readText().contains("AdBannerSlot") }.toList()
         assertEquals(emptyList<java.io.File>(), offenders)
+    }
+
+    @Test
+    fun selectingAFilterChangesTheRowsAndTheEmptyStateClearsBack() {
+        val entries = listOf(
+            logEntry("diaper", type = EntryType.DIAPER, startAt = T0).copy(diaperKind = DiaperKind.WET),
+            logEntry("bottle", type = EntryType.BOTTLE, startAt = T0 - HOUR, amountMl = 120.0),
+        )
+        rule.setContent {
+            DozelogTheme(darkTheme = false) {
+                var filter by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(com.postpole.dozelog.domain.history.HistoryFilter.ALL) }
+                val shown = com.postpole.dozelog.domain.history.filterHistory(entries, emptyList(), filter, "", true, T0)
+                val state = HistoryState(
+                    loaded = true,
+                    days = buildHistoryDays(shown.entries, emptyList(), shown.growth, ZoneOffset.UTC, entries),
+                    units = units,
+                    filter = filter,
+                )
+                androidx.compose.foundation.layout.Column {
+                    HistoryFilterBar(filter, "", false, { filter = it }, {}, {})
+                    HistoryContent(
+                        state, ZoneOffset.UTC, PaddingValues(), {}, {},
+                        onClearFilters = { filter = com.postpole.dozelog.domain.history.HistoryFilter.ALL },
+                    )
+                }
+            }
+        }
+        rule.onNodeWithText("08:00 · Wet").assertExists()
+        rule.onNodeWithText("07:00 · 120 ml").assertExists()
+
+        rule.onNodeWithText("Diapers").performClick()
+        rule.onNodeWithText("08:00 · Wet").assertExists()
+        rule.onNodeWithText("07:00 · 120 ml").assertDoesNotExist()
+
+        rule.onNodeWithText("Sleep").performClick()
+        rule.onNodeWithText("No matching entries").assertExists()
+        rule.onNodeWithText("Clear filters").performClick()
+        rule.onNodeWithText("07:00 · 120 ml").assertExists()
     }
 }

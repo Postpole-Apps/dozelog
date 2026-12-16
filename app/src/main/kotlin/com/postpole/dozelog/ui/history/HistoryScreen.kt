@@ -19,7 +19,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.postpole.dozelog.domain.history.HistoryFilter
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -97,6 +106,7 @@ fun HistoryScreen(
     val resources = LocalContext.current.resources
     var editing by remember { mutableStateOf<HistoryItem?>(null) }
     var logging by rememberSaveable { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -132,8 +142,23 @@ fun HistoryScreen(
     Box(Modifier.fillMaxSize()) {
         if (state.loaded) {
             Column(Modifier.fillMaxSize()) {
+                if (state.hasAnyItems) {
+                    HistoryFilterBar(
+                        filter = state.filter,
+                        query = state.query,
+                        searchOpen = searchOpen || state.query.isNotEmpty(),
+                        onFilter = viewModel::setFilter,
+                        onQuery = viewModel::setQuery,
+                        onSearchOpen = {
+                            searchOpen = it
+                            if (!it) viewModel.setQuery("")
+                        },
+                    )
+                }
                 if (state.days.isNotEmpty()) ShareReportButton(onOpenPro = onOpenProForReport)
                 HistoryContent(
+                    onClearFilters = viewModel::clearFilters,
+                    onOpenPro = onOpenProForReport,
                     state = state,
                     zone = viewModel.zoneId,
                     contentPadding = contentPadding,
@@ -203,7 +228,13 @@ fun HistoryContent(
     modifier: Modifier = Modifier,
     onLogAgain: (HistoryItem) -> Unit = {},
     onLogFirst: () -> Unit = {},
+    onClearFilters: () -> Unit = {},
+    onOpenPro: () -> Unit = {},
 ) {
+    if (state.days.isEmpty() && state.narrowed) {
+        NoMatches(state, onClearFilters, onOpenPro, modifier)
+        return
+    }
     if (state.days.isEmpty()) {
         EmptyState(
             icon = Icons.Outlined.History,
@@ -220,6 +251,7 @@ fun HistoryContent(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = Spacing.s, bottom = contentPadding.calculateBottomPadding()),
     ) {
+        if (state.olderMatchesHidden) item(key = "older-pro") { OlderWithPro(onOpenPro) }
         state.days.forEach { day ->
             item(key = "day-${day.day}") { DayHeader(day) }
             items(day.items, key = { it.id }) { item ->
@@ -227,6 +259,90 @@ fun HistoryContent(
             }
         }
     }
+}
+
+/** The one line a free user sees when a search hides older matches. It opens Pro; it never blocks. */
+@Composable
+private fun OlderWithPro(onOpenPro: () -> Unit) {
+    TextButton(onClick = onOpenPro, modifier = Modifier.padding(horizontal = Spacing.xs)) {
+        Text(stringResource(R.string.history_search_older_pro))
+    }
+}
+
+/** An empty list while a filter or search is on: "No matching entries" and a way back. */
+@Composable
+private fun NoMatches(state: HistoryState, onClearFilters: () -> Unit, onOpenPro: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier.fillMaxSize().padding(Sizes.screenMargin),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(stringResource(R.string.history_no_matches), style = MaterialTheme.typography.titleMedium)
+        if (state.olderMatchesHidden) OlderWithPro(onOpenPro)
+        TextButton(onClick = onClearFilters) { Text(stringResource(R.string.history_clear_filters)) }
+    }
+}
+
+/** The filter chips, one selected at a time, and the search field behind a search icon. Stateless. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HistoryFilterBar(
+    filter: HistoryFilter,
+    query: String,
+    searchOpen: Boolean,
+    onFilter: (HistoryFilter) -> Unit,
+    onQuery: (String) -> Unit,
+    onSearchOpen: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = Sizes.screenMargin),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                HistoryFilter.entries.forEach { option ->
+                    FilterChip(
+                        selected = option == filter,
+                        onClick = { onFilter(option) },
+                        label = { Text(stringResource(filterLabel(option))) },
+                    )
+                }
+            }
+            IconButton(onClick = { onSearchOpen(!searchOpen) }, modifier = Modifier.size(Sizes.touchTargetMin)) {
+                Icon(
+                    Icons.Outlined.Search,
+                    contentDescription = stringResource(if (searchOpen) R.string.history_search_close else R.string.history_search),
+                )
+            }
+        }
+        if (searchOpen) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                placeholder = { Text(stringResource(R.string.history_search_hint)) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQuery("") }) {
+                            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.history_search_clear_text))
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Sizes.screenMargin, vertical = Spacing.xs),
+            )
+        }
+    }
+}
+
+private fun filterLabel(filter: HistoryFilter): Int = when (filter) {
+    HistoryFilter.ALL -> R.string.history_filter_all
+    HistoryFilter.FEEDS -> R.string.history_filter_feeds
+    HistoryFilter.SLEEP -> R.string.history_filter_sleep
+    HistoryFilter.DIAPERS -> R.string.history_filter_diapers
+    HistoryFilter.SOLIDS -> R.string.history_filter_solids
+    HistoryFilter.PUMPING -> R.string.history_filter_pumping
+    HistoryFilter.NOTES -> R.string.history_filter_notes
 }
 
 @Composable

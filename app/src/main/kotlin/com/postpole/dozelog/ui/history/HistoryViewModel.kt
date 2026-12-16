@@ -2,6 +2,7 @@ package com.postpole.dozelog.ui.history
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.data.CurrentBabySource
 import com.postpole.dozelog.data.EntryRepository
 import com.postpole.dozelog.data.GrowthRepository
@@ -13,6 +14,9 @@ import com.postpole.dozelog.data.db.DiaperKind
 import com.postpole.dozelog.data.db.EntryType
 import com.postpole.dozelog.data.db.GrowthEntry
 import com.postpole.dozelog.data.db.LogEntry
+import com.postpole.dozelog.domain.history.HistoryFilter
+import com.postpole.dozelog.domain.history.filterHistory
+import com.postpole.dozelog.domain.history.isSearching
 import com.postpole.dozelog.domain.quicklog.StartTime
 import com.postpole.dozelog.domain.quicklog.repeatedEntry
 import com.postpole.dozelog.domain.totals.DayTotals
@@ -27,6 +31,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -78,7 +83,16 @@ data class HistoryState(
         com.postpole.dozelog.domain.units.LengthUnit.CM,
     ),
     val is24Hour: Boolean = true,
-)
+    val filter: HistoryFilter = HistoryFilter.ALL,
+    val query: String = "",
+    /** True when the baby has any entry or measurement at all, so an empty list can mean "no match". */
+    val hasAnyItems: Boolean = false,
+    /** A free user searched and older matches exist: show "Search older entries with Pro". */
+    val olderMatchesHidden: Boolean = false,
+) {
+    /** A filter or a search is narrowing the list. */
+    val narrowed: Boolean get() = filter != HistoryFilter.ALL || isSearching(query)
+}
 
 sealed interface HistoryEvent {
     /** A row was soft-deleted: the UI shows "Deleted" with Undo. */
@@ -99,6 +113,8 @@ fun buildHistoryDays(
     segments: List<BreastSegment>,
     growth: List<GrowthEntry>,
     zone: ZoneId,
+    /** Entries the day totals count. History passes the unfiltered list so filtering never changes the totals. */
+    totalsEntries: List<LogEntry> = entries,
 ): List<HistoryDay> {
     val segmentsByEntry = segments.groupBy { it.entryId }
     val items: List<HistoryItem> =
@@ -109,7 +125,7 @@ fun buildHistoryDays(
         .map { (day, dayItems) ->
             HistoryDay(
                 day = day,
-                totals = TotalsEngine.dayTotals(entries, segments, day, zone),
+                totals = TotalsEngine.dayTotals(totalsEntries, segments, day, zone),
                 items = dayItems.sortedWith(compareByDescending<HistoryItem> { it.at }.thenByDescending { it.id }),
             )
         }
@@ -117,7 +133,7 @@ fun buildHistoryDays(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class HistoryViewModel @Inject constructor(
+class HistoryViewModel(
     private val currentBaby: CurrentBabySource,
     private val entries: EntryRepository,
     private val growth: GrowthRepository,
@@ -127,7 +143,37 @@ class HistoryViewModel @Inject constructor(
     private val zone: ZoneId,
     private val timeFormat: TimeFormatProvider,
     private val random: Random,
+    private val isPro: Flow<Boolean> = flowOf(false),
 ) : ViewModel() {
+    @Inject constructor(
+        currentBaby: CurrentBabySource,
+        entries: EntryRepository,
+        growth: GrowthRepository,
+        settings: SettingsRepository,
+        telemetry: Telemetry,
+        clock: Clock,
+        zone: ZoneId,
+        timeFormat: TimeFormatProvider,
+        random: Random,
+        billing: BillingRepository,
+    ) : this(currentBaby, entries, growth, settings, telemetry, clock, zone, timeFormat, random, billing.isPro)
+
+    // Kept in the view model so they survive rotation. Never sent to telemetry.
+    private val filter = MutableStateFlow(HistoryFilter.ALL)
+    private val query = MutableStateFlow("")
+
+    fun setFilter(value: HistoryFilter) {
+        filter.value = value
+    }
+
+    fun setQuery(value: String) {
+        query.value = value
+    }
+
+    fun clearFilters() {
+        filter.value = HistoryFilter.ALL
+        query.value = ""
+    }
 
     private val unitPrefs: Flow<UnitPrefs> =
         combine(settings.volumeUnit, settings.weightUnit, settings.lengthUnit, ::UnitPrefs)
@@ -149,13 +195,19 @@ class HistoryViewModel @Inject constructor(
             entries.observeRange(baby.id, Instant.EPOCH, END_OF_TIME),
             growth.observe(baby.id),
             unitPrefs,
-        ) { slice, measurements, units ->
+            combine(filter, query, isPro, ::Triple),
+        ) { slice, measurements, units, (selected, text, pro) ->
+            val shown = filterHistory(slice.entries, measurements, selected, text, pro, clock.millis())
             HistoryState(
                 loaded = true,
                 baby = baby,
-                days = buildHistoryDays(slice.entries, slice.segments, measurements, zone),
+                days = buildHistoryDays(shown.entries, slice.segments, shown.growth, zone, totalsEntries = slice.entries),
                 units = units,
                 is24Hour = timeFormat.is24Hour(),
+                filter = selected,
+                query = text,
+                hasAnyItems = slice.entries.any { !it.deleted } || measurements.any { !it.deleted },
+                olderMatchesHidden = shown.olderMatchesHidden,
             )
         }
 
