@@ -1,6 +1,11 @@
 package com.postpole.dozelog.ui.today
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Build
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,7 +105,8 @@ fun TodayScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val currentHaptic by rememberUpdatedState(haptic)
 
     var sheet by rememberSaveable { mutableStateOf<QuickLog?>(null) }
@@ -114,6 +120,26 @@ fun TodayScreen(
         viewModel.events.collect { event ->
             when (event) {
                 TodayEvent.SaveFailed -> pendingSaves = (pendingSaves - 1).coerceAtLeast(0)
+                is TodayEvent.Share -> {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, event.text)
+                    }
+                    val chooser = Intent.createChooser(send, resources.getString(R.string.share_summary_chooser))
+                    try {
+                        context.startActivity(chooser)
+                    } catch (_: ActivityNotFoundException) {
+                        // No app can take text: nothing to do.
+                    }
+                }
+                TodayEvent.NothingToShare -> {
+                    val message = resources.getString(R.string.share_nothing_logged)
+                    scope.launch {
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(message = message, duration = SnackbarDuration.Short)
+                    }
+                }
+                TodayEvent.ProRequired -> onOpenPro(TriggerParam.SETTINGS)
                 is TodayEvent.OpenTimer -> onOpenTimer(event.kind, event.babyId)
                 is TodayEvent.Saved -> {
                     savedThisVisit = true
@@ -171,6 +197,12 @@ fun TodayScreen(
                 onTimerOpen = { onOpenTimer(it.kind, it.babyId) },
                 onTimerPause = { viewModel.toggleTimerPause(it.id) },
                 onTimerStop = viewModel::stopTimer,
+                onShareToday = {
+                    viewModel.shareToday(resources.getString(R.string.app_name), resources.getString(R.string.default_baby_name))
+                },
+                onShareWeek = {
+                    viewModel.shareWeek(resources.getString(R.string.app_name), resources.getString(R.string.default_baby_name))
+                },
                 card =if (promptsLive) ({ slots.card(Modifier.padding(top = Spacing.s), signals) }) else null,
             )
         }
@@ -226,6 +258,8 @@ fun TodayContent(
     onTimerOpen: (TimerSnapshot) -> Unit = {},
     onTimerPause: (TimerSnapshot) -> Unit = {},
     onTimerStop: (TimerSnapshot) -> Unit = {},
+    onShareToday: () -> Unit = {},
+    onShareWeek: () -> Unit = {},
 ) {
     val margin = Modifier.padding(horizontal = Sizes.screenMargin)
     // Only ticks while a timer runs, so a quiet Today never wakes every second.
@@ -253,6 +287,10 @@ fun TodayContent(
         item(key = "totals") {
             Column(Modifier.fillMaxWidth()) {
                 TotalsCard(state.totals, state.timeline, state.showTimeline, state.units.volume, margin)
+                Row(margin, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    TextButton(onClick = onShareToday) { Text(stringResource(R.string.share_today)) }
+                    TextButton(onClick = onShareWeek) { Text(stringResource(R.string.share_week)) }
+                }
                 card?.invoke()
             }
         }

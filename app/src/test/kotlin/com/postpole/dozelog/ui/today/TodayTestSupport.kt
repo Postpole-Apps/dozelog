@@ -58,6 +58,7 @@ class TodayHarness(
     startMs: Long = T0,
     unconfinedMain: Boolean = true,
     var is24Hour: Boolean = true,
+    var pro: Boolean = false,
 ) : AutoCloseable {
     val env = DbEnv(dir, startMs)
     val sink = RecordingSink()
@@ -84,6 +85,7 @@ class TodayHarness(
         ticker = MinuteTicker { ticker },
         timeFormat = TimeFormatProvider { is24Hour },
         random = Random(7),
+        isPro = { pro },
     )
 
     private val unconfined = unconfinedMain
