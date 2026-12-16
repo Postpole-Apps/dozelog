@@ -30,6 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -106,13 +108,22 @@ fun BabySwitcher(
 ) {
     val multiple = active.size >= 2
     var open by remember { mutableStateOf(false) }
+    val switcherDescription = stringResource(R.string.cd_baby_switcher, current.name)
     Box(modifier) {
         Row(
             Modifier
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                .then(if (multiple) Modifier.clickable(role = Role.Button) { open = true } else Modifier)
+                .then(
+                    if (multiple) {
+                        Modifier
+                            .clickable(role = Role.Button) { open = true }
+                            .semantics(mergeDescendants = true) { contentDescription = switcherDescription }
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(start = Spacing.s, end = if (multiple) Spacing.xs else Spacing.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {

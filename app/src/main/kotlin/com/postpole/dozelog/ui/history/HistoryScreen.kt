@@ -62,6 +62,8 @@ import com.postpole.dozelog.domain.units.formatLength
 import com.postpole.dozelog.domain.units.formatVolume
 import com.postpole.dozelog.domain.units.formatWeight
 import com.postpole.dozelog.ui.common.EmptyState
+import com.postpole.dozelog.ui.common.rowDescription
+import com.postpole.dozelog.ui.common.rowSemantics
 import com.postpole.dozelog.ui.quicklog.BottleSheet
 import com.postpole.dozelog.ui.quicklog.DiaperSheet
 import com.postpole.dozelog.ui.quicklog.GrowthEntrySheet
@@ -292,10 +294,19 @@ private fun RowContent(
     running: Boolean,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val editLabel = stringResource(R.string.cd_row_edit)
+    val deleteLabel = stringResource(R.string.history_delete)
+    val logAgainLabel = stringResource(R.string.history_log_again)
+    val actions = buildList<Pair<String, () -> Unit>> {
+        if (item.editable()) add(editLabel to { onEdit(item) })
+        if (item.repeatable()) add(logAgainLabel to { onLogAgain(item) })
+        if (!running) add(deleteLabel to { onDelete(item) })
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
+            .rowSemantics(rowDescription(title, summary), actions)
             .then(
                 if (item.editable()) {
                     Modifier.combinedClickable(

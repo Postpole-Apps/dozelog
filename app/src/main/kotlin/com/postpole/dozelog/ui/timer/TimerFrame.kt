@@ -250,13 +250,14 @@ fun SideButton(
 @Composable
 fun PauseButton(paused: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(if (paused) R.string.timer_resume else R.string.timer_pause)
+    val description = stringResource(if (paused) R.string.cd_resume_timer else R.string.cd_pause_timer)
     Surface(
         onClick = onClick,
         enabled = enabled,
         shape = ControlShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.size(Sizes.timerControl).testTag(TimerTags.PAUSE).semantics { role = Role.Button },
+        modifier = modifier.size(Sizes.timerControl).testTag(TimerTags.PAUSE).semantics { contentDescription = description; role = Role.Button },
     ) {
         Column(Modifier.padding(Spacing.xs), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, contentDescription = null)

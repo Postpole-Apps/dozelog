@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
@@ -80,6 +81,14 @@ class HistoryScreenTest {
         }
         // Two feeds and 2h 30m of sleep that day.
         rule.onNodeWithText("Feeds 2 · Sleep 2h 30m").assertExists()
+    }
+
+    @Test
+    fun rowsAreOneLabelledItemWithEditDeleteAndLogAgainActions() {
+        show(stateOf(logEntry("bottle", type = EntryType.BOTTLE, startAt = T0, amountMl = 120.0)))
+        val node = rule.onNodeWithContentDescription("Bottle, 08:00, 120 ml").assertExists().fetchSemanticsNode()
+        val labels = node.config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].map { it.label }
+        assertEquals(listOf("Edit", "Log again", "Delete"), labels)
     }
 
     @Test

@@ -57,6 +57,8 @@ import com.postpole.dozelog.domain.units.formatLengthDelta
 import com.postpole.dozelog.domain.units.formatWeight
 import com.postpole.dozelog.domain.units.formatWeightDelta
 import com.postpole.dozelog.ui.common.EmptyState
+import com.postpole.dozelog.ui.common.rowDescription
+import com.postpole.dozelog.ui.common.rowSemantics
 import com.postpole.dozelog.ui.quicklog.GrowthEntrySheet
 import com.postpole.dozelog.ui.theme.Sizes
 import com.postpole.dozelog.ui.theme.Spacing
@@ -211,10 +213,17 @@ private fun GrowthRowItem(
         },
     ) {
         var menu by remember { mutableStateOf(false) }
+        val lines = growthLines(resources, row, units)
+        val editLabel = stringResource(R.string.cd_row_edit)
+        val deleteLabel = stringResource(R.string.history_delete)
         Row(
             Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
+                .rowSemantics(
+                    rowDescription(growthDate(row, zone), lines.joinToString(" · ")),
+                    listOf(editLabel to { onEdit(row) }, deleteLabel to { onDelete(row) }),
+                )
                 .clickable(role = Role.Button) { onEdit(row) }
                 .heightIn(min = Sizes.listRowMin)
                 .padding(start = Sizes.screenMargin, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
@@ -227,7 +236,7 @@ private fun GrowthRowItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                growthLines(resources, row, units).forEach { line ->
+                lines.forEach { line ->
                     Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
