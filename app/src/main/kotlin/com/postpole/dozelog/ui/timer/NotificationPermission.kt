@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +53,17 @@ fun openNotificationSettings(context: Context) {
         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     context.startActivity(intent)
+}
+
+/** One short line of why, shown before the system prompt. "Not now" is not a refusal and is not counted as one. */
+@Composable
+fun NotificationRationaleDialog(onContinue: () -> Unit, onNotNow: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onNotNow,
+        text = { Text(stringResource(R.string.notif_rationale)) },
+        confirmButton = { TextButton(onClick = onContinue) { Text(stringResource(R.string.notif_rationale_continue)) } },
+        dismissButton = { TextButton(onClick = onNotNow) { Text(stringResource(R.string.notif_rationale_not_now)) } },
+    )
 }
 
 /** "Notifications are off": a dismissible card on the timer screen. The timer keeps running in the app either way. */

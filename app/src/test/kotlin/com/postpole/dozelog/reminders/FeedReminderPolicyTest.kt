@@ -67,9 +67,10 @@ class FeedReminderPolicyTest {
     }
 
     @Test fun askingForPermissionOnlyOnAndroid13PlusWhenNotGranted() {
-        assertTrue(NotificationPermissionPolicy.shouldRequestForFeedReminder(33, granted = false))
-        assertFalse(NotificationPermissionPolicy.shouldRequestForFeedReminder(33, granted = true))
-        assertFalse(NotificationPermissionPolicy.shouldRequestForFeedReminder(32, granted = false))
+        assertTrue(NotificationPermissionPolicy.shouldRequest(33, denialCount = 0, granted = false))
+        assertFalse(NotificationPermissionPolicy.shouldRequest(33, denialCount = 0, granted = true))
+        assertFalse(NotificationPermissionPolicy.shouldRequest(32, denialCount = 0, granted = false))
+        assertFalse(NotificationPermissionPolicy.shouldRequest(33, denialCount = 2, granted = false))
     }
 
     /** The notification is built from a fixed string and takes no baby data (see FeedReminderScheduler.build). */

@@ -159,6 +159,8 @@ fun GrowthContent(
                 title = stringResource(R.string.growth_empty_title),
                 body = stringResource(R.string.growth_empty_body),
                 contentPadding = contentPadding,
+                actionLabel = stringResource(R.string.empty_action_add_measurement),
+                onAction = onAdd,
             )
         } else {
             LazyColumn(

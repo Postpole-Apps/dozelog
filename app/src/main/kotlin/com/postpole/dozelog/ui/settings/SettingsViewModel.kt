@@ -21,6 +21,7 @@ import com.postpole.dozelog.telemetry.AllowedEvent
 import com.postpole.dozelog.telemetry.AllowedParam
 import com.postpole.dozelog.telemetry.LimitParam
 import com.postpole.dozelog.telemetry.Telemetry
+import com.postpole.dozelog.domain.timer.NotificationPermissionPolicy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -81,7 +82,17 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setFeedReminderEnabled(enabled) }
     }
 
-    /** The notification permission was refused: the switch stays off and a message says why. */
+    /** Refusals of the system prompt so far. Starts at the limit so nothing asks before it has loaded. */
+    val notifDenialCount: StateFlow<Int> = settings.notifDenialCount
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotificationPermissionPolicy.MAX_DENIALS)
+
+    /** The person refused the system prompt: count it, then do what any other denial does. */
+    fun onFeedReminderPromptDenied() {
+        viewModelScope.launch { settings.recordNotifDenied() }
+        onFeedReminderDenied()
+    }
+
+    /** The notification permission is not there: the switch stays off and a message says why. */
     fun onFeedReminderDenied() {
         viewModelScope.launch {
             settings.setFeedReminderEnabled(false)

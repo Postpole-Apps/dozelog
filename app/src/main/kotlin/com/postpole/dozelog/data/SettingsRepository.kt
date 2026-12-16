@@ -68,11 +68,11 @@ class SettingsRepository @Inject constructor(
     /** The baby Today shows. It may name an archived or deleted baby; callers fall back (see CurrentBabySource). */
     val currentBabyId: Flow<String?> = dataStore.data.map { it[CURRENT_BABY_ID] }
 
-    /** True once the notification permission has been asked for (asked once, on the first timer start). */
-    val notifPermissionAsked: Flow<Boolean> = dataStore.data.map { it[NOTIF_PERMISSION_ASKED] ?: false }
+    /** How many times the system notification prompt was refused. At two we stop asking (see NotificationPermissionPolicy). */
+    val notifDenialCount: Flow<Int> = dataStore.data.map { it[NOTIF_DENIAL_COUNT] ?: 0 }
 
-    suspend fun setNotifPermissionAsked() {
-        dataStore.edit { it[NOTIF_PERMISSION_ASKED] = true }
+    suspend fun recordNotifDenied() {
+        dataStore.edit { it[NOTIF_DENIAL_COUNT] = (it[NOTIF_DENIAL_COUNT] ?: 0) + 1 }
     }
 
     /** Epoch ms when the "notifications are off" card was dismissed, or null if it never was. */
@@ -138,7 +138,7 @@ class SettingsRepository @Inject constructor(
         val CURRENT_BABY_ID = stringPreferencesKey("current_baby_id")
         val SETUP_COMPLETE = booleanPreferencesKey("setup_complete")
         val ADULT_CONFIRMED = booleanPreferencesKey("adult_confirmed")
-        val NOTIF_PERMISSION_ASKED = booleanPreferencesKey("notif_permission_asked")
+        val NOTIF_DENIAL_COUNT = intPreferencesKey("notif_denial_count")
         val FEED_REMINDER_ENABLED = booleanPreferencesKey("feed_reminder_enabled")
         val FEED_REMINDER_INTERVAL_MIN = intPreferencesKey("feed_reminder_interval_min")
         val NOTIF_DENIED_DISMISSED_AT = longPreferencesKey("notif_denied_dismissed_at")

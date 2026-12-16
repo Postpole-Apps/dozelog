@@ -56,6 +56,9 @@ import com.postpole.dozelog.data.RestoreFailure
 import com.postpole.dozelog.data.RestoreResult
 import com.postpole.dozelog.domain.report.ReportAccess
 import com.postpole.dozelog.domain.timer.NotificationPermissionPolicy
+import com.postpole.dozelog.ui.timer.NotificationRationaleDialog
+import com.postpole.dozelog.ui.timer.openNotificationSettings
+import com.postpole.dozelog.ui.timer.rememberNotificationsEnabled
 import com.postpole.dozelog.ui.theme.Sizes
 
 private const val BACKUP_FILE_NAME = "dozelog-backup.json"
@@ -78,8 +81,11 @@ fun SettingsScreen(
     val feedReminderEnabled by viewModel.feedReminderEnabled.collectAsStateWithLifecycle()
     val feedReminderMin by viewModel.feedReminderIntervalMin.collectAsStateWithLifecycle()
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) viewModel.setFeedReminderEnabled(true) else viewModel.onFeedReminderDenied()
+        if (granted) viewModel.setFeedReminderEnabled(true) else viewModel.onFeedReminderPromptDenied()
     }
+    val notifDenialCount by viewModel.notifDenialCount.collectAsStateWithLifecycle()
+    val notificationsEnabled = rememberNotificationsEnabled()
+    var showRationale by rememberSaveable { mutableStateOf(false) }
     // Storage Access Framework: no storage permission. A cancelled picker returns a null Uri.
     val backupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(BackupRepository.MIME_TYPE),
@@ -95,6 +101,19 @@ fun SettingsScreen(
     val messages = rememberEventMessages()
     LaunchedEffect(viewModel) {
         viewModel.events.collect { snackbarHostState.showSnackbar(messages(it)) }
+    }
+
+    if (showRationale) {
+        NotificationRationaleDialog(
+            onContinue = {
+                showRationale = false
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            },
+            onNotNow = {
+                showRationale = false
+                viewModel.onFeedReminderDenied()
+            },
+        )
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -142,8 +161,8 @@ fun SettingsScreen(
                                 val granted = NotificationManagerCompat.from(context).areNotificationsEnabled()
                                 when {
                                     granted -> viewModel.setFeedReminderEnabled(true)
-                                    NotificationPermissionPolicy.shouldRequestForFeedReminder(Build.VERSION.SDK_INT, granted) ->
-                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    NotificationPermissionPolicy.shouldRequest(Build.VERSION.SDK_INT, notifDenialCount, granted) ->
+                                        showRationale = true
                                     else -> viewModel.onFeedReminderDenied()
                                 }
                             }
@@ -151,6 +170,17 @@ fun SettingsScreen(
                     )
                 },
             )
+            if (!notificationsEnabled.value) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.notif_off_title)) },
+                    supportingContent = { Text(stringResource(R.string.notif_off_reminder_body)) },
+                    trailingContent = {
+                        TextButton(onClick = { openNotificationSettings(context) }) {
+                            Text(stringResource(R.string.notif_open_settings))
+                        }
+                    },
+                )
+            }
             if (feedReminderEnabled) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.feed_reminder_interval_title)) },

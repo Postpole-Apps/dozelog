@@ -12,4 +12,5 @@
     <string name="trends_chart_diapers">Nappies per day</string>
     <string name="settings_pdf_report_hint">Feeds, sleep, nappies and growth for a doctor visit</string>
     <string name="report_col_diapers">Nappies</string>
+    <string name="empty_action_log_diaper">Log a nappy</string>
 </resources>

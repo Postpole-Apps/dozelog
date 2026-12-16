@@ -21,6 +21,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -33,6 +37,7 @@ import com.postpole.dozelog.domain.format.formatMinuteOfDay
 import com.postpole.dozelog.domain.units.formatVolume
 import com.postpole.dozelog.ui.common.EmptyState
 import com.postpole.dozelog.ui.common.MiniBarChart
+import com.postpole.dozelog.ui.quicklog.EmptyStateLogSheet
 import com.postpole.dozelog.ui.theme.Sizes
 import com.postpole.dozelog.ui.theme.Spacing
 import java.text.NumberFormat
@@ -50,7 +55,9 @@ fun TrendsScreen(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { if (it == TrendsEvent.ShowPro) onOpenPro() }
     }
-    TrendsContent(state, viewModel::selectRange, contentPadding, viewModel::onPatternTeaserTap)
+    var logging by rememberSaveable { mutableStateOf(false) }
+    TrendsContent(state, viewModel::selectRange, contentPadding, viewModel::onPatternTeaserTap, onLogFirst = { logging = true })
+    if (logging) EmptyStateLogSheet(onDismiss = { logging = false })
 }
 
 @Composable
@@ -59,6 +66,7 @@ fun TrendsContent(
     onSelectRange: (TrendsRange) -> Unit,
     contentPadding: PaddingValues,
     onPatternTeaserTap: () -> Unit = {},
+    onLogFirst: () -> Unit = {},
 ) {
     val series = state.series
     if (!state.loaded) return
@@ -68,6 +76,8 @@ fun TrendsContent(
             title = stringResource(R.string.trends_empty_title),
             body = stringResource(R.string.trends_empty_body),
             contentPadding = contentPadding,
+            actionLabel = stringResource(R.string.empty_action_log_diaper),
+            onAction = onLogFirst,
         )
         return
     }

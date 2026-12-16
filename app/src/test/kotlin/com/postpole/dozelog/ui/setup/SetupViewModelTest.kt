@@ -79,6 +79,16 @@ class SetupViewModelTest {
     }
 
     @Test
+    fun startWithoutTheAdultConfirmationCannotContinue() = runBlocking {
+        val vm = vm()
+        vm.setName("Mia") // an optional name alone is not enough
+        vm.start("Baby")
+        assertFalse(vm.done.value)
+        assertFalse(settings.setupComplete.first())
+        assertTrue(env.babies.observeAll().first().isEmpty())
+    }
+
+    @Test
     fun blankNameSavesTheDefaultName() = runBlocking {
         val vm = vm()
         vm.setName("   ")

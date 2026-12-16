@@ -86,6 +86,26 @@ class CopyRulesTest {
     }
 
     @Test
+    fun firstRunAndPermissionStringsExistAndFollowTheRules() {
+        val firstRun = listOf(
+            "notif_off_title", "notif_off_reminder_body", "notif_rationale", "notif_rationale_continue",
+            "notif_rationale_not_now", "notif_open_settings", "empty_action_log_diaper", "empty_action_add_measurement",
+            "setup_name_label",
+        )
+        val byName = allStrings().filter { it.first == "values" }.associate { it.second to it.third }
+        for (name in firstRun) {
+            val value = byName[name]
+            assertTrue("Missing string $name", !value.isNullOrBlank())
+            for (re in bannedIgnoreCase + bannedCaseSensitive) {
+                assertTrue("$name matches ${re.pattern}", !re.containsMatchIn(value!!))
+            }
+        }
+        assertEquals("Notifications are off", byName["notif_off_title"])
+        assertEquals("Open settings", byName["notif_open_settings"])
+        assertTrue(byName.getValue("setup_name_label").contains("optional"))
+    }
+
+    @Test
     fun placeholderNameLivesOnlyInAppName() {
         val offenders = allStrings().filter { it.second != "app_name" && it.third.contains("Dozelog") }
         assertTrue("Literal name found in: $offenders", offenders.isEmpty())
