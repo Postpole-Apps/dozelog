@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.OutputStream
 import java.time.Clock
 import java.time.ZoneId
 import java.util.Locale
@@ -64,17 +65,10 @@ class ExportService @Inject constructor(
         )
         val rows = buildExportRows(baby.name, slice.entries, slice.segments, window, format)
         if (rows.isEmpty()) return ExportOutcome.Empty
-        val text = CsvWriter.write(CSV_HEADER, rows)
         return withContext(Dispatchers.IO) {
             clearOldExports()
             val file = File(dir(), NAME)
-            try {
-                // A BOM so spreadsheets read non-ASCII names and notes as UTF-8.
-                file.outputStream().use { it.write(BOM); it.write(text.toByteArray(Charsets.UTF_8)) }
-            } catch (t: Throwable) {
-                file.delete()
-                throw t
-            }
+            writeCsvFile(file, rows)
             ExportOutcome.Ready(file, range)
         }
     }
@@ -89,7 +83,31 @@ class ExportService @Inject constructor(
     private companion object {
         const val DIR = "exports"
         const val NAME = "dozelog-export.csv"
-        val BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+    }
+}
+
+private val BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+
+/**
+ * Streams [rows] into [file] row by row. On any failure (I/O, `SecurityException`, out of memory, cancellation)
+ * the partial file is deleted and the failure is rethrown.
+ */
+internal fun writeCsvFile(
+    file: File,
+    rows: List<List<String>>,
+    open: (File) -> OutputStream = { it.outputStream() },
+) {
+    try {
+        open(file).buffered().use { out ->
+            // A BOM so spreadsheets read non-ASCII names and notes as UTF-8.
+            out.write(BOM)
+            val writer = out.writer(Charsets.UTF_8)
+            CsvWriter.writeTo(writer, CSV_HEADER, rows)
+            writer.flush()
+        }
+    } catch (t: Throwable) {
+        runCatching { file.delete() }
+        throw t
     }
 }
 

@@ -92,10 +92,18 @@ class ReportViewModel(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                ReportUiState.Failed
+            } catch (e: Exception) {
+                failed(e)
+            } catch (e: OutOfMemoryError) {
+                failed(e)
             }
         }
+    }
+
+    /** Reports a sanitized non-fatal (class name and stack only) and shows the error message. */
+    private fun failed(t: Throwable): ReportUiState {
+        runCatching { telemetry.recordNonFatal(t) }
+        return ReportUiState.Failed
     }
 
     fun consumed() {

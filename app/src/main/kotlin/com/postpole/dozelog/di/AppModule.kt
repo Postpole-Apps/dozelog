@@ -204,6 +204,11 @@ object AppModule {
     ): com.postpole.dozelog.report.ReportGenerator = service
 
     @Provides
+    fun provideBackupStreams(
+        streams: com.postpole.dozelog.data.ContentResolverBackupStreams,
+    ): com.postpole.dozelog.data.BackupStreams = streams
+
+    @Provides
     fun provideMinuteTicker(clock: Clock): MinuteTicker = MinuteTicker.system(clock)
 
     @Provides

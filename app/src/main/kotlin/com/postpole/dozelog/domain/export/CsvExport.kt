@@ -125,4 +125,18 @@ object CsvWriter {
 
     fun write(header: List<String>, rows: List<List<String>>): String =
         (listOf(header) + rows).joinToString(separator = "") { row -> row.joinToString(",") { cell(it) } + NEWLINE }
+
+    /** Streams the CSV to [out] one row at a time, so the whole text is never held in memory. */
+    fun writeTo(out: Appendable, header: List<String>, rows: Iterable<List<String>>) {
+        writeRow(out, header)
+        for (row in rows) writeRow(out, row)
+    }
+
+    private fun writeRow(out: Appendable, row: List<String>) {
+        row.forEachIndexed { i, value ->
+            if (i > 0) out.append(',')
+            out.append(cell(value))
+        }
+        out.append(NEWLINE)
+    }
 }

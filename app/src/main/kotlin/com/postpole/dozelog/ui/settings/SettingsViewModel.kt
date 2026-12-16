@@ -1,15 +1,10 @@
 package com.postpole.dozelog.ui.settings
 
 import android.app.Activity
-import android.content.Context
 import android.net.Uri
-import com.postpole.dozelog.data.BackupRepository
-import com.postpole.dozelog.data.RestoreFailure
+import com.postpole.dozelog.data.BackupFileService
+import com.postpole.dozelog.data.BackupOutcome
 import com.postpole.dozelog.data.RestoreResult
-import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.postpole.dozelog.ads.ConsentManager
@@ -46,8 +41,7 @@ sealed interface SettingsEvent {
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    @ApplicationContext private val appContext: Context,
-    private val backup: BackupRepository,
+    private val backup: BackupFileService,
     private val billing: BillingRepository,
     private val settings: SettingsRepository,
     private val consent: ConsentManager,
@@ -116,46 +110,23 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setDynamicColor(enabled) }
     }
 
-    /** Writes the backup to the file the user picked. Never throws. */
-    fun backUpTo(uri: Uri) {
+    /** Writes the backup to the file the user picked; a null [uri] is a cancelled picker and does nothing. Never throws. */
+    fun backUpTo(uri: Uri?) {
+        if (uri == null) return
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                try {
-                    val out = appContext.contentResolver.openOutputStream(uri, "wt")
-                    if (out == null) {
-                        false
-                    } else {
-                        out.use { backup.export(it) }
-                        true
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    false
-                }
+            when (backup.backUp(uri)) {
+                BackupOutcome.DONE -> _events.trySend(SettingsEvent.BackupDone)
+                BackupOutcome.FAILED -> _events.trySend(SettingsEvent.BackupFailed)
+                BackupOutcome.CANCELLED -> Unit
             }
-            _events.trySend(if (ok) SettingsEvent.BackupDone else SettingsEvent.BackupFailed)
         }
     }
 
-    /** Restores from the file the user picked. A bad or unreadable file changes nothing. */
-    fun restoreBackupFrom(uri: Uri) {
+    /** Restores from the file the user picked; null is a cancelled picker. A bad or unreadable file changes nothing. */
+    fun restoreBackupFrom(uri: Uri?) {
+        if (uri == null) return
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    val input = appContext.contentResolver.openInputStream(uri)
-                    if (input == null) {
-                        RestoreResult.Failed(RestoreFailure.UNREADABLE)
-                    } else {
-                        input.use { backup.restore(it) }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    RestoreResult.Failed(RestoreFailure.UNREADABLE)
-                }
-            }
-            _events.trySend(SettingsEvent.RestoreBackupFinished(result))
+            backup.restore(uri)?.let { _events.trySend(SettingsEvent.RestoreBackupFinished(it)) }
         }
     }
 
