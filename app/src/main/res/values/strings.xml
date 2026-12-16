@@ -281,6 +281,10 @@
     <string name="timer_stop">Stop</string>
     <string name="timer_pause">Pause</string>
     <string name="timer_resume">Resume</string>
+    <string name="cd_pause_timer">Pause timer</string>
+    <string name="cd_resume_timer">Resume timer</string>
+    <string name="cd_row_edit">Edit</string>
+    <string name="cd_baby_switcher">%1$s. Switch baby</string>
     <string name="timer_stop_save">Stop &amp; save</string>
     <string name="timer_start">Start</string>
     <string name="timer_switch_side">Switch side</string>

@@ -2,11 +2,13 @@ package com.postpole.dozelog.ui.timer
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -17,9 +19,11 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.postpole.dozelog.data.MIN
@@ -58,21 +62,66 @@ class TimerScreenLayoutTest {
 
     private fun sleep() = TimerSnapshot(logEntry("z", type = EntryType.SLEEP, startAt = T0, endAt = null))
 
-    private fun show(kind: TimerKind, snapshot: TimerSnapshot?, nightDim: ((Boolean) -> Unit)? = null) {
+    private fun show(kind: TimerKind, snapshot: TimerSnapshot?, nightDim: ((Boolean) -> Unit)? = null, fontScale: Float = 1f) {
         rule.setContent {
-            DozelogTheme(darkTheme = false) {
-                var dim by remember { mutableStateOf(false) }
-                Box(Modifier.size(411.dp, 891.dp)) {
-                    val state = TimerUiState(loaded = true, kind = kind, snapshot = snapshot)
-                    val callbacks = TimerCallbacks(onNightDimChange = { dim = it; nightDim?.invoke(it) })
-                    when (kind) {
-                        TimerKind.BREAST -> BreastTimerContent(state, now, dim, callbacks)
-                        TimerKind.PUMP -> PumpTimerContent(state, now, dim, callbacks)
-                        TimerKind.SLEEP -> SleepTimerContent(state, now, dim, callbacks)
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                DozelogTheme(darkTheme = false) {
+                    var dim by remember { mutableStateOf(false) }
+                    Box(Modifier.size(411.dp, 891.dp)) {
+                        val state = TimerUiState(loaded = true, kind = kind, snapshot = snapshot)
+                        val callbacks = TimerCallbacks(onNightDimChange = { dim = it; nightDim?.invoke(it) })
+                        when (kind) {
+                            TimerKind.BREAST -> BreastTimerContent(state, now, dim, callbacks)
+                            TimerKind.PUMP -> PumpTimerContent(state, now, dim, callbacks)
+                            TimerKind.SLEEP -> SleepTimerContent(state, now, dim, callbacks)
+                        }
                     }
                 }
             }
         }
+    }
+
+    private fun assertWithinRoot(vararg tags: String) {
+        val root = rule.onRoot().getBoundsInRoot()
+        tags.forEach { tag ->
+            val b = rule.onNodeWithTag(tag).getBoundsInRoot()
+            assertTrue("$tag $b is clipped by $root", b.left >= root.left && b.right <= root.right && b.bottom <= root.bottom)
+        }
+    }
+
+    @Test fun pauseButton_isLabelledPauseTimer() {
+        show(TimerKind.BREAST, breast(paused = false))
+        rule.onNodeWithTag(TimerTags.PAUSE).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Pause timer")))
+        rule.onNodeWithContentDescription("Pause timer").assertExists()
+    }
+
+    @Test fun pauseButton_whenPaused_isLabelledResumeTimer() {
+        show(TimerKind.BREAST, breast(paused = true))
+        rule.onNodeWithTag(TimerTags.PAUSE).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Resume timer")))
+        rule.onNodeWithContentDescription("Resume timer").assertExists()
+    }
+
+    @Test fun atFontScale2_breastControlsKeepTheirSizeAndStayOnScreenBelowHalf() {
+        show(TimerKind.BREAST, breast(paused = false), fontScale = 2f)
+        rule.onNodeWithTag(TimerTags.SIDE_LEFT).assertWidthIsAtLeast(148.dp).assertHeightIsAtLeast(148.dp)
+        rule.onNodeWithTag(TimerTags.SIDE_RIGHT).assertWidthIsAtLeast(148.dp).assertHeightIsAtLeast(148.dp)
+        rule.onNodeWithTag(TimerTags.PAUSE).assertWidthIsAtLeast(96.dp).assertHeightIsAtLeast(96.dp)
+        rule.onNodeWithTag(TimerTags.STOP_SAVE).assertHeightIsAtLeast(96.dp)
+        assertBelowHalf(TimerTags.SIDE_LEFT, TimerTags.SIDE_RIGHT, TimerTags.PAUSE, TimerTags.STOP_SAVE)
+        assertWithinRoot(TimerTags.SIDE_LEFT, TimerTags.SIDE_RIGHT, TimerTags.PAUSE, TimerTags.STOP_SAVE)
+    }
+
+    @Test fun atFontScale2_pumpControlsStayOnScreen() {
+        show(TimerKind.PUMP, pump(), fontScale = 2f)
+        assertBelowHalf(TimerTags.PAUSE, TimerTags.STOP_SAVE)
+        assertWithinRoot(TimerTags.PAUSE, TimerTags.STOP_SAVE)
+    }
+
+    @Test fun atFontScale2_sleepStopStaysOnScreen() {
+        show(TimerKind.SLEEP, sleep(), fontScale = 2f)
+        rule.onNodeWithTag(TimerTags.STOP_SAVE).assertHeightIsAtLeast(96.dp)
+        assertWithinRoot(TimerTags.STOP_SAVE)
     }
 
     private fun top(tag: String) = rule.onNodeWithTag(tag).getBoundsInRoot().top

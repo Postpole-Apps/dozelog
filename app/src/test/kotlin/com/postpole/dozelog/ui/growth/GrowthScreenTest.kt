@@ -1,7 +1,9 @@
 package com.postpole.dozelog.ui.growth
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
@@ -91,5 +93,27 @@ class GrowthScreenTest {
         rule.onAllNodesWithContentDescription("More options").onFirst().performClick()
         rule.onNodeWithText("Delete").performClick()
         assertEquals("new", deleted)
+    }
+
+    @Test
+    fun rowsAreOneLabelledItemWithEditAndDeleteActions() {
+        var edited: String? = null
+        var deleted: String? = null
+        show(stateOf(), onEdit = { edited = it.entry.id }, onDelete = { deleted = it.entry.id })
+        val description = "Jan 15, 2027, Weight 3.50 kg (+0.25 kg), Length 52.0 cm (+2.0 cm), Head size 35.0 cm, Checkup"
+        val node = rule.onNodeWithContentDescription(description).assertExists().fetchSemanticsNode()
+        val actions = node.config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Edit", "Delete"), actions.map { it.label })
+        rule.runOnUiThread { actions.first { it.label == "Edit" }.action() }
+        rule.runOnUiThread { actions.first { it.label == "Delete" }.action() }
+        assertEquals("new", edited)
+        assertEquals("new", deleted)
+    }
+
+    @Test
+    fun rowDescriptionFollowsTheUserUnits() {
+        show(stateOf(WeightUnit.G, LengthUnit.IN))
+        rule.onNodeWithContentDescription("Jan 15, 2027, Weight 3,500 g (+250 g), Length 20.5 in (+0.8 in), Head size 13.8 in, Checkup")
+            .assertExists()
     }
 }
