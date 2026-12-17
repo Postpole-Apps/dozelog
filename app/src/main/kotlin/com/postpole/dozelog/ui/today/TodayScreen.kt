@@ -98,6 +98,7 @@ fun TodayScreen(
     onOpenPro: (TriggerParam) -> Unit,
     showProPrompts: Boolean = true,
     onOpenTimer: (TimerKind, String) -> Unit = { _, _ -> },
+    backupCard: (@Composable (Modifier) -> Unit)? = null,
     viewModel: TodayViewModel = hiltViewModel(),
     slots: TodayPromptSlots = remember(onOpenPro) { TodayPromptSlots.pro(onOpenPro) },
 ) {
@@ -203,6 +204,7 @@ fun TodayScreen(
                 onShareWeek = {
                     viewModel.shareWeek(resources.getString(R.string.app_name), resources.getString(R.string.default_baby_name))
                 },
+                backupCard = backupCard,
                 card =if (promptsLive) ({ slots.card(Modifier.padding(top = Spacing.s), signals) }) else null,
             )
         }
@@ -260,6 +262,7 @@ fun TodayContent(
     onTimerStop: (TimerSnapshot) -> Unit = {},
     onShareToday: () -> Unit = {},
     onShareWeek: () -> Unit = {},
+    backupCard: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val margin = Modifier.padding(horizontal = Sizes.screenMargin)
     // Only ticks while a timer runs, so a quiet Today never wakes every second.
@@ -282,6 +285,10 @@ fun TodayContent(
                 onStop = { onTimerStop(timer) },
                 modifier = margin,
             )
+        }
+        // The backup card hides itself (policy and running timers are decided by its view model).
+        if (backupCard != null) {
+            item(key = "backup-nudge") { backupCard(Modifier) }
         }
         item(key = "chips") { SinceChipsRow(state.chips, margin) }
         item(key = "totals") {

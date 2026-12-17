@@ -78,6 +78,7 @@ fun SettingsScreen(
     val privacyOptionsRequired by viewModel.privacyOptionsRequired.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val dynamicColor by viewModel.dynamicColor.collectAsStateWithLifecycle()
+    val lastBackupAt by viewModel.lastBackupAt.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -258,7 +259,19 @@ fun SettingsScreen(
             SectionHeader(R.string.settings_section_backup)
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_backup)) },
-                supportingContent = { Text(stringResource(R.string.settings_backup_hint)) },
+                supportingContent = {
+                    Column {
+                        Text(stringResource(R.string.settings_backup_hint))
+                        Text(
+                            lastBackupAt?.let {
+                                stringResource(
+                                    R.string.settings_last_backup,
+                                    java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(it)),
+                                )
+                            } ?: stringResource(R.string.settings_no_backup_yet),
+                        )
+                    }
+                },
                 modifier = Modifier.clickable {
                     try {
                         backupLauncher.launch(BACKUP_FILE_NAME)

@@ -362,6 +362,11 @@
     <string name="settings_backup_hint">Save your babies and logs to a file on this device</string>
     <string name="settings_restore_backup">Restore from backup file</string>
     <string name="settings_restore_backup_hint">Merge a backup file into this device</string>
+    <string name="settings_last_backup">Last backup: %1$s</string>
+    <string name="settings_no_backup_yet">No backup yet</string>
+    <string name="backup_nudge_body">Your data is stored on your device. Save a backup file so you don\'t lose it.</string>
+    <string name="backup_nudge_action">Back up now</string>
+    <string name="backup_nudge_dismiss">Not now</string>
     <string name="settings_section_your_data">Your data</string>
     <string name="settings_delete_all">Delete all data</string>
     <string name="settings_delete_all_hint">Your data is stored on your device. Deleting it cannot be undone unless you have a backup file.</string>

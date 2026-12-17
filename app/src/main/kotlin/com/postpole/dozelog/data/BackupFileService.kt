@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,6 +46,8 @@ class BackupFileService @Inject constructor(
     private val backup: BackupRepository,
     private val streams: BackupStreams,
     private val telemetry: Telemetry,
+    private val settings: SettingsRepository,
+    private val clock: Clock,
 ) {
     /** Writes the backup to [uri]; a null [uri] is a cancelled picker. A failed write removes the partial file. */
     suspend fun backUp(uri: Uri?): BackupOutcome {
@@ -56,6 +59,7 @@ class BackupFileService @Inject constructor(
                     BackupOutcome.FAILED
                 } else {
                     out.use { backup.export(it) }
+                    recordSuccess()
                     BackupOutcome.DONE
                 }
             } catch (e: CancellationException) {
@@ -78,7 +82,10 @@ class BackupFileService @Inject constructor(
                 if (input == null) {
                     RestoreResult.Failed(RestoreFailure.UNREADABLE)
                 } else {
-                    input.use { backup.restore(it, onError = ::report) }
+                    input.use { backup.restore(it, onError = ::report) }.also {
+                        // A restore counts as a backup for the "save a backup" card.
+                        if (it is RestoreResult.Success) recordSuccess()
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -89,6 +96,17 @@ class BackupFileService @Inject constructor(
                 report(e)
                 RestoreResult.Failed(RestoreFailure.TOO_LARGE)
             }
+        }
+    }
+
+    /** Remembers when a backup or restore last worked. A failed save of the time never fails the backup itself. */
+    private suspend fun recordSuccess() {
+        try {
+            settings.recordBackup(clock.millis())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            report(e)
         }
     }
 
