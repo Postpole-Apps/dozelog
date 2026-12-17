@@ -216,3 +216,22 @@ interface PurgeDao {
     @Query("DELETE FROM baby WHERE deleted = 1 AND updatedAt < :cutoff")
     suspend fun purgeBabies(cutoff: Long): Int
 }
+
+/** Erases every row, for "Delete all data". Deletes only: the schema is untouched. Children first. */
+@Dao
+interface WipeDao {
+    @Query("DELETE FROM breast_segment")
+    suspend fun deleteSegments(): Int
+
+    @Query("DELETE FROM log_entry")
+    suspend fun deleteEntries(): Int
+
+    @Query("DELETE FROM growth_entry")
+    suspend fun deleteGrowth(): Int
+
+    @Query("DELETE FROM custom_type")
+    suspend fun deleteCustomTypes(): Int
+
+    @Query("DELETE FROM baby")
+    suspend fun deleteBabies(): Int
+}

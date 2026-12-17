@@ -39,6 +39,7 @@ import com.postpole.dozelog.data.db.BreastSegmentDao
 import com.postpole.dozelog.data.db.GrowthDao
 import com.postpole.dozelog.data.db.LogEntryDao
 import com.postpole.dozelog.data.db.PurgeDao
+import com.postpole.dozelog.data.db.WipeDao
 import com.postpole.dozelog.data.id.DeviceIdentityStore
 import dagger.Module
 import dagger.Provides
@@ -82,6 +83,12 @@ object AppModule {
 
     @Provides
     fun provideBackupDao(db: AppDatabase): BackupDao = db.backupDao()
+
+    @Provides
+    fun provideDataEraser(impl: com.postpole.dozelog.data.AppDataEraser): com.postpole.dozelog.data.DataEraser = impl
+
+    @Provides
+    fun provideWipeDao(db: AppDatabase): WipeDao = db.wipeDao()
 
     @Provides
     fun provideClock(): Clock = Clock.systemUTC()

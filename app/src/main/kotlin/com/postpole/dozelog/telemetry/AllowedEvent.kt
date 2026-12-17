@@ -42,6 +42,7 @@ enum class AllowedEvent(val wire: String, val params: Set<AllowedParam> = emptyS
     EXPORT_SHARED("export_shared", setOf(AllowedParam.RANGE)),
     BACKUP_CREATED("backup_created"),
     RESTORE_COMPLETED("restore_completed"),
+    DATA_DELETED("data_deleted"),
     FREE_LIMIT_HIT("free_limit_hit", setOf(AllowedParam.LIMIT)),
     PRO_SCREEN_VIEW("pro_screen_view", setOf(AllowedParam.TRIGGER, AllowedParam.PRODUCT)),
     PURCHASE_STARTED("purchase_started", setOf(AllowedParam.TRIGGER, AllowedParam.PRODUCT)),

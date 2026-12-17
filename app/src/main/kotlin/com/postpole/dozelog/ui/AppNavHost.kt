@@ -192,6 +192,9 @@ fun AppNavHost(
                     onOpenPro = { navController.navigate(Routes.pro(TriggerParam.SETTINGS.wire)) },
                     onOpenBabies = { navController.navigate(Routes.BABIES) },
                     onOpenProForPdf = { navController.navigate(Routes.pro(TriggerParam.PDF.wire)) },
+                    onDataDeleted = {
+                        navController.navigate(Routes.SETUP) { popUpTo(navController.graph.id) { inclusive = true } }
+                    },
                 )
             }
             composable(Routes.BABIES) {

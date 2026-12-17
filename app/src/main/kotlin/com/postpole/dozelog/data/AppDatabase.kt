@@ -15,6 +15,7 @@ import com.postpole.dozelog.data.db.GrowthEntry
 import com.postpole.dozelog.data.db.LogEntry
 import com.postpole.dozelog.data.db.LogEntryDao
 import com.postpole.dozelog.data.db.PurgeDao
+import com.postpole.dozelog.data.db.WipeDao
 
 /** Database file `dozelog.db`. No build has shipped, so v1 is the baseline: no migrations yet. */
 @Database(
@@ -30,4 +31,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun growthDao(): GrowthDao
     abstract fun purgeDao(): PurgeDao
     abstract fun backupDao(): BackupDao
+    abstract fun wipeDao(): WipeDao
 }

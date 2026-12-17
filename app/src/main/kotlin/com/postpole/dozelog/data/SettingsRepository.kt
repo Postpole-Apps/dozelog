@@ -128,6 +128,19 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[DEFAULT_CURRENCY] = code }
     }
 
+    /**
+     * Forgets what belongs to the baby data: the current baby, the setup flag (so the app opens on Setup) and the
+     * feed reminder choices. Units, theme, currency, the 18+ confirmation and the notification prompt count stay.
+     */
+    suspend fun clearBabyData() {
+        dataStore.edit {
+            it.remove(CURRENT_BABY_ID)
+            it.remove(SETUP_COMPLETE)
+            it.remove(FEED_REMINDER_ENABLED)
+            it.remove(FEED_REMINDER_INTERVAL_MIN)
+        }
+    }
+
     private companion object {
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val THEME_MODE = stringPreferencesKey("theme_mode")
