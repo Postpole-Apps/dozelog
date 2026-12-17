@@ -87,6 +87,16 @@ class FeedReminderScheduler @Inject constructor(
         }
     }
 
+    /** Cancels the pending alarm of every baby in [babyIds] (used after "Delete all data"). Never throws. */
+    fun cancelAll(babyIds: Collection<String>) {
+        try {
+            val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+            babyIds.forEach { cancel(alarms, it) }
+        } catch (e: Exception) {
+            report(e)
+        }
+    }
+
     private fun reconcileFlow(): Flow<Reconcile> =
         combine(
             settings.feedReminderEnabled,

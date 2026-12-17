@@ -362,6 +362,15 @@
     <string name="settings_backup_hint">Save your babies and logs to a file on this device</string>
     <string name="settings_restore_backup">Restore from backup file</string>
     <string name="settings_restore_backup_hint">Merge a backup file into this device</string>
+    <string name="settings_section_your_data">Your data</string>
+    <string name="settings_delete_all">Delete all data</string>
+    <string name="settings_delete_all_hint">Your data is stored on your device. Deleting it cannot be undone unless you have a backup file.</string>
+    <string name="delete_all_title">Delete all data?</string>
+    <string name="delete_all_body">This removes every baby, entry, timer, growth measurement and reminder from this device. It cannot be undone unless you have a backup file.</string>
+    <string name="delete_all_type_prompt">Type %1$s to confirm</string>
+    <string name="delete_all_confirm">Delete everything</string>
+    <string name="delete_all_back_up_first">Back up first</string>
+    <string name="delete_all_failed">Couldn\'t delete your data, so nothing was deleted. Please try again.</string>
     <string name="backup_done">Backup saved.</string>
     <string name="backup_failed">Couldn\'t save the backup. Please try again.</string>
     <string name="backup_no_picker">No app on this device can open the file picker.</string>

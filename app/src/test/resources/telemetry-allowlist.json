@@ -3,6 +3,7 @@
   "app_open": [],
   "backup_created": [],
   "crash_keys": ["db_schema_version", "entitlement", "screen", "timer_running"],
+  "data_deleted": [],
   "entry_saved": [],
   "export_completed": ["format"],
   "export_shared": ["range"],

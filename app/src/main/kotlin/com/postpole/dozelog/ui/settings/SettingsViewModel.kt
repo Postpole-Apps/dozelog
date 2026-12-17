@@ -19,6 +19,9 @@ import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.domain.timer.NotificationPermissionPolicy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
+import com.postpole.dozelog.data.DataEraser
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,6 +31,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** The word typed to confirm "Delete all data". Not localized: it is shown to the user inside the prompt. */
+object DeleteConfirmation {
+    const val WORD = "DELETE"
+    fun matches(typed: String) = typed.trim().equals(WORD, ignoreCase = true)
+}
+
 /** One-shot results shown as a snackbar. */
 sealed interface SettingsEvent {
     data object RestoreChecked : SettingsEvent
@@ -36,6 +45,8 @@ sealed interface SettingsEvent {
     data object BackupDone : SettingsEvent
     data object BackupFailed : SettingsEvent
     data object BackupNoPicker : SettingsEvent
+    data object DataDeleted : SettingsEvent
+    data object DataDeleteFailed : SettingsEvent
     data class RestoreBackupFinished(val result: RestoreResult) : SettingsEvent
 }
 
@@ -46,7 +57,53 @@ class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val consent: ConsentManager,
     private val telemetry: Telemetry,
+    private val eraser: DataEraser,
 ) : ViewModel() {
+    private val _deleteDialog = MutableStateFlow(false)
+
+    /** True while the "Delete all data" confirmation is open. */
+    val deleteDialogOpen: StateFlow<Boolean> = _deleteDialog
+
+    private var deleting = false
+
+    fun requestDeleteAll() {
+        _deleteDialog.value = true
+    }
+
+    /** Closing the dialog changes nothing. */
+    fun cancelDeleteAll() {
+        _deleteDialog.value = false
+    }
+
+    /**
+     * Deletes everything, but only if [typed] is the confirmation word. A wrong word, or a second tap while
+     * a delete runs, does nothing. Never throws: a failure leaves the data as it was and shows a message.
+     */
+    fun confirmDeleteAll(typed: String) {
+        if (!DeleteConfirmation.matches(typed) || !_deleteDialog.value || deleting) return
+        deleting = true
+        viewModelScope.launch {
+            try {
+                eraser.eraseAll()
+                _deleteDialog.value = false
+                telemetry.log(AllowedEvent.DATA_DELETED)
+                _events.trySend(SettingsEvent.DataDeleted)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _deleteDialog.value = false
+                try {
+                    telemetry.recordNonFatal(e)
+                } catch (_: Exception) {
+                    // Reporting must never be the thing that crashes.
+                }
+                _events.trySend(SettingsEvent.DataDeleteFailed)
+            } finally {
+                deleting = false
+            }
+        }
+    }
+
     /** A free user tapped "PDF report": count the hit (no baby data), the screen then opens the Pro sheet. */
     fun onPdfLocked() {
         telemetry.log(AllowedEvent.FREE_LIMIT_HIT, mapOf(AllowedParam.LIMIT to LimitParam.PDF))

@@ -28,6 +28,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,8 +70,10 @@ fun SettingsScreen(
     onOpenPro: () -> Unit,
     onOpenBabies: () -> Unit,
     onOpenProForPdf: () -> Unit,
+    onDataDeleted: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    val deleteDialogOpen by viewModel.deleteDialogOpen.collectAsStateWithLifecycle()
     val isPro by viewModel.isPro.collectAsStateWithLifecycle()
     val privacyOptionsRequired by viewModel.privacyOptionsRequired.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -100,7 +103,28 @@ fun SettingsScreen(
 
     val messages = rememberEventMessages()
     LaunchedEffect(viewModel) {
-        viewModel.events.collect { snackbarHostState.showSnackbar(messages(it)) }
+        viewModel.events.collect {
+            if (it == SettingsEvent.DataDeleted) onDataDeleted() else snackbarHostState.showSnackbar(messages(it))
+        }
+    }
+
+    fun startBackup() {
+        try {
+            backupLauncher.launch(BACKUP_FILE_NAME)
+        } catch (_: ActivityNotFoundException) {
+            viewModel.onPickerUnavailable()
+        }
+    }
+
+    if (deleteDialogOpen) {
+        DeleteAllDataDialog(
+            onBackUpFirst = {
+                viewModel.cancelDeleteAll()
+                startBackup()
+            },
+            onConfirm = viewModel::confirmDeleteAll,
+            onDismiss = viewModel::cancelDeleteAll,
+        )
     }
 
     if (showRationale) {
@@ -256,6 +280,16 @@ fun SettingsScreen(
             )
             HorizontalDivider()
 
+            SectionHeader(R.string.settings_section_your_data)
+            ListItem(
+                headlineContent = {
+                    Text(stringResource(R.string.settings_delete_all), color = MaterialTheme.colorScheme.error)
+                },
+                supportingContent = { Text(stringResource(R.string.settings_delete_all_hint)) },
+                modifier = Modifier.clickable(onClick = viewModel::requestDeleteAll),
+            )
+            HorizontalDivider()
+
             if (privacyOptionsRequired) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_privacy_options)) },
@@ -390,6 +424,39 @@ private fun Context.openLink(intent: Intent) {
     }
 }
 
+/** Needs the confirmation word typed: there is no single-tap delete. */
+@Composable
+private fun DeleteAllDataDialog(onBackUpFirst: () -> Unit, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var typed by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.delete_all_title)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.delete_all_body))
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.delete_all_type_prompt, DeleteConfirmation.WORD)) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(typed) }, enabled = DeleteConfirmation.matches(typed)) {
+                Text(stringResource(R.string.delete_all_confirm), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = onBackUpFirst) { Text(stringResource(R.string.delete_all_back_up_first)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            }
+        },
+    )
+}
+
 /** Resolves [SettingsEvent]s to localized text. */
 @Composable
 private fun rememberEventMessages(): (SettingsEvent) -> String {
@@ -406,8 +473,11 @@ private fun rememberEventMessages(): (SettingsEvent) -> String {
     val wrongApp = stringResource(R.string.restore_backup_wrong_app)
     val newer = stringResource(R.string.restore_backup_newer)
     val writeFailed = stringResource(R.string.restore_backup_write_failed)
+    val deleteFailed = stringResource(R.string.delete_all_failed)
     return { event ->
         when (event) {
+            SettingsEvent.DataDeleted -> ""
+            SettingsEvent.DataDeleteFailed -> deleteFailed
             SettingsEvent.BackupDone -> backupDone
             SettingsEvent.BackupFailed -> backupFailed
             SettingsEvent.BackupNoPicker -> noPicker
