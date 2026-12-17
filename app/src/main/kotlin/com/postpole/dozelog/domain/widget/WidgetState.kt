@@ -5,6 +5,9 @@ import com.postpole.dozelog.data.db.BreastSegment
 import com.postpole.dozelog.data.db.LogEntry
 import com.postpole.dozelog.domain.timer.TimerSnapshot
 import com.postpole.dozelog.domain.totals.TotalsEngine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -25,6 +28,16 @@ sealed interface WidgetState {
         val sleepTodayMs: Long,
         val timerRunning: Boolean,
     ) : WidgetState
+}
+
+/**
+ * A failed read (Room, a missing or archived baby, anything) becomes the empty widget state instead of a crash:
+ * the failure goes to [onError] once and the flow ends. Cancellation is never swallowed.
+ */
+fun Flow<WidgetState>.orEmptyOnFailure(onError: (Throwable) -> Unit): Flow<WidgetState> = catch { e ->
+    if (e is CancellationException) throw e
+    onError(e)
+    emit(WidgetState.NoBaby)
 }
 
 /** Builds the widget state from one baby's recent entries. Pure: no clock of its own. */

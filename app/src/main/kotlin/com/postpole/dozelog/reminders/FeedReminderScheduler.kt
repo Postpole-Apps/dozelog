@@ -22,6 +22,7 @@ import com.postpole.dozelog.data.EntryRepository
 import com.postpole.dozelog.data.SettingsRepository
 import com.postpole.dozelog.domain.reminder.FeedReminderPolicy
 import com.postpole.dozelog.telemetry.Telemetry
+import com.postpole.dozelog.telemetry.reportQuietly
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -143,18 +144,37 @@ class FeedReminderScheduler @Inject constructor(
     }
 
     /** Posts the generic reminder if the setting is still on and notifications are allowed. Never throws. */
-    suspend fun fire() {
+    suspend fun fire(babyId: String? = null) {
         try {
-            if (!settings.feedReminderEnabled.first()) return
+            val enabled = settings.feedReminderEnabled.first()
+            // A baby deleted or archived after the alarm was set: no notification.
+            val babyActive = babyId == null || babies.observeActive().first().any { it.id == babyId }
+            if (!enabled || !babyActive || !firstRun(babyId)) return
             ensureChannel()
             val permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             val manager = NotificationManagerCompat.from(context)
-            if (permitted && manager.areNotificationsEnabled()) manager.notify(NOTIFICATION_ID, build(context))
+            if (FeedReminderPolicy.shouldNotify(enabled, permitted && manager.areNotificationsEnabled(), babyActive)) {
+                manager.notify(NOTIFICATION_ID, build(context))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             report(e)
+        }
+    }
+
+    private val lastFired = HashMap<String, Long>()
+
+    /** A duplicate run for the same baby within a few seconds ends quietly (there is one notification slot anyway). */
+    private fun firstRun(babyId: String?): Boolean {
+        val key = babyId ?: return true
+        val now = clock.millis()
+        synchronized(lastFired) {
+            val prev = lastFired[key]
+            if (prev != null && now - prev in 0 until DUPLICATE_WINDOW_MS) return false
+            lastFired[key] = now
+            return true
         }
     }
 
@@ -166,15 +186,10 @@ class FeedReminderScheduler @Inject constructor(
         )
     }
 
-    private fun report(e: Throwable) {
-        try {
-            telemetry.recordNonFatal(e)
-        } catch (_: Exception) {
-            // Reporting must never be the thing that crashes.
-        }
-    }
+    private fun report(e: Throwable) = telemetry.reportQuietly(e)
 
     companion object {
+        private const val DUPLICATE_WINDOW_MS = 5_000L
         const val CHANNEL_ID = "feed_reminder"
         const val ACTION = "com.postpole.dozelog.FEED_REMINDER"
         private const val NOTIFICATION_ID = 0x0FEED
@@ -207,7 +222,8 @@ interface FeedReminderEntryPoint {
 /** Fires when a reminder alarm goes off. Not exported: only our own PendingIntent reaches it. */
 class FeedReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        runAsync(context) { fire() }
+        val babyId = intent.data?.authority
+        runAsync(context) { fire(babyId) }
     }
 }
 

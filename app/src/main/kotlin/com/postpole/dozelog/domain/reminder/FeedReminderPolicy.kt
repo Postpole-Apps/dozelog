@@ -22,6 +22,10 @@ object FeedReminderPolicy {
         return at.takeIf { it > now }
     }
 
+    /** A fired alarm posts only if the setting is on, notifications are allowed and its baby still exists, unarchived. */
+    fun shouldNotify(enabled: Boolean, permitted: Boolean, babyActive: Boolean): Boolean =
+        enabled && permitted && babyActive
+
     /** The reminder time for every baby that should have one (babies without one are absent). */
     fun plan(
         enabled: Boolean,
