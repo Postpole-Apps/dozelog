@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -136,7 +136,7 @@ private fun DozelogTopBar(
         modifier = Modifier
             .statusBarsPadding()
             .fillMaxWidth()
-            .height(Sizes.topAppBar)
+            .heightIn(min = Sizes.topAppBar)
             .padding(horizontal = if (onBack != null) 4.dp else Sizes.screenMargin),
         verticalAlignment = Alignment.CenterVertically,
     ) {

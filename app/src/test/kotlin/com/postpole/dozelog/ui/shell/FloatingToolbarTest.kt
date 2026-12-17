@@ -90,6 +90,16 @@ class FloatingToolbarTest {
     }
 
     @Test
+    fun everyTabIsAtLeast48dpAtFontScale2() {
+        rule.setContent { Toolbar(fontScale = 2f) }
+        labels.forEach {
+            rule.onNodeWithContentDescription(it)
+                .assertHeightIsAtLeast(48.dp)
+                .assertWidthIsAtLeast(48.dp)
+        }
+    }
+
+    @Test
     fun everyTabIsAtLeast48dp() {
         rule.setContent { Toolbar() }
         labels.forEach {
