@@ -118,7 +118,7 @@ class DeleteAllDataViewModelTest {
         )
         val store = PreferenceDataStoreFactory.create(scope = scope) { File(tmp.root, "billing.preferences_pb") }
         return SettingsViewModel(
-            BackupFileService(backupRepo, NoStreams, telemetry),
+            BackupFileService(backupRepo, NoStreams, telemetry, settings, env.clock),
             BillingRepository(Gateway, store, scope, log = {}),
             settings,
             ConsentManager(NoConsent, NoSdk, Config, telemetry),

@@ -167,6 +167,7 @@ fun AppNavHost(
                         { onOpenPro(it) },
                         showProPrompts,
                         onOpenTimer = { kind, babyId -> navController.navigate(Routes.timer(kind, babyId)) },
+                        backupCard = { com.postpole.dozelog.ui.today.BackupNudgeCard(it) },
                     )
                 }
             }

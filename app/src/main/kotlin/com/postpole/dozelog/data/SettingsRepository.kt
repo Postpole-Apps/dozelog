@@ -82,6 +82,20 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[NOTIF_DENIED_DISMISSED_AT] = nowMs }
     }
 
+    /** Epoch ms of the last successful backup or restore, or null if there never was one. Not in the backup file. */
+    val lastBackupAt: Flow<Long?> = dataStore.data.map { it[LAST_BACKUP_AT] }
+
+    suspend fun recordBackup(nowMs: Long) {
+        dataStore.edit { it[LAST_BACKUP_AT] = nowMs }
+    }
+
+    /** Epoch ms when the "save a backup" card was dismissed, or null if it never was. Not in the backup file. */
+    val backupNudgeDismissedAt: Flow<Long?> = dataStore.data.map { it[BACKUP_NUDGE_DISMISSED_AT] }
+
+    suspend fun dismissBackupNudge(nowMs: Long) {
+        dataStore.edit { it[BACKUP_NUDGE_DISMISSED_AT] = nowMs }
+    }
+
     /** The optional feed reminder. Off by default. */
     val feedReminderEnabled: Flow<Boolean> = dataStore.data.map { it[FEED_REMINDER_ENABLED] ?: false }
 
@@ -155,5 +169,7 @@ class SettingsRepository @Inject constructor(
         val FEED_REMINDER_ENABLED = booleanPreferencesKey("feed_reminder_enabled")
         val FEED_REMINDER_INTERVAL_MIN = intPreferencesKey("feed_reminder_interval_min")
         val NOTIF_DENIED_DISMISSED_AT = longPreferencesKey("notif_denied_dismissed_at")
+        val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
+        val BACKUP_NUDGE_DISMISSED_AT = longPreferencesKey("backup_nudge_dismissed_at")
     }
 }

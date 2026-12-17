@@ -121,6 +121,10 @@ class SettingsViewModel @Inject constructor(
     val dynamicColor: StateFlow<Boolean> = settings.dynamicColor
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /** Epoch ms of the last successful backup or restore, or null if there never was one. */
+    val lastBackupAt: StateFlow<Long?> = settings.lastBackupAt
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val feedReminderEnabled: StateFlow<Boolean> = settings.feedReminderEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 

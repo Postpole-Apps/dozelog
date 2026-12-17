@@ -60,6 +60,8 @@ class BackupFileServiceTest {
         ),
         streams,
         GuardedTelemetry(sink, debug = false),
+        SettingsRepository(env.settingsStore),
+        env.clock,
     )
 
     private class FailingOut(
@@ -163,7 +165,9 @@ class BackupFileServiceTest {
                 other.db.growthDao(), other.transactor, SettingsRepository(other.settingsStore),
             )
             val streams = FakeStreams(input = { ByteArrayInputStream(out.toByteArray()) })
-            val result = BackupFileService(repo, streams, GuardedTelemetry(sink, debug = false)).restore(uri)
+            val result = BackupFileService(
+                repo, streams, GuardedTelemetry(sink, debug = false), SettingsRepository(env.settingsStore), env.clock,
+            ).restore(uri)
             assertEquals(RestoreResult.Success(1, 1, 0, 0), result)
         } finally {
             other.close()

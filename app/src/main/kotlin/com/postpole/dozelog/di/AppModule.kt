@@ -96,6 +96,11 @@ object AppModule {
     @Provides
     fun provideZoneId(): ZoneId = ZoneId.systemDefault()
 
+    @Provides
+    fun provideInstallTimeSource(
+        impl: com.postpole.dozelog.ui.today.PackageInstallTimeSource,
+    ): com.postpole.dozelog.ui.today.InstallTimeSource = impl
+
     /** The device locale at the time it is asked for (Setup unit prefill). */
     @Provides
     fun provideLocale(): java.util.Locale = java.util.Locale.getDefault()
