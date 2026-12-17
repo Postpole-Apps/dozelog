@@ -66,7 +66,7 @@ class TodayScreenTest {
     fun emptyStateShowsTheFirstRunCardAndAllTiles() {
         showToday { it.addBaby() }
         waitForText("Nothing logged yet")
-        rule.onNodeWithText("Your first entry will show up here.").assertIsDisplayed()
+        rule.onNodeWithText("Tap a tile above to log your first entry.").assertIsDisplayed()
         // Tiles are found by subtitle: "Bottle" and "Sleep" also label the totals card.
         listOf(
             "L / R timer", "Formula · milk", "L / R / Both", "Timer",

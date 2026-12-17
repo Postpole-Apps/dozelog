@@ -97,7 +97,7 @@ class HistoryScreenTest {
     fun emptyStateWhenThereAreNoEntries() {
         show(stateOf())
         rule.onNodeWithText("No entries yet").assertExists()
-        rule.onNodeWithText("Entries you log on Today show up here.").assertExists()
+        rule.onNodeWithText("Log something on Today and it will show up here.").assertExists()
     }
 
     @Test
