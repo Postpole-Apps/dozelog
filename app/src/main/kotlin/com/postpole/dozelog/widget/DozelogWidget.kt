@@ -18,7 +18,9 @@ import com.postpole.dozelog.domain.format.formatDuration
 import com.postpole.dozelog.domain.totals.TotalsEngine
 import com.postpole.dozelog.domain.widget.WidgetState
 import com.postpole.dozelog.domain.widget.buildWidgetState
+import com.postpole.dozelog.domain.widget.retryingOnFailure
 import com.postpole.dozelog.telemetry.Telemetry
+import com.postpole.dozelog.telemetry.reportQuietly
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -83,8 +85,10 @@ class WidgetUpdater @Inject constructor(
         }
     }
 
+    private fun stateFlow(): Flow<WidgetState> = rawStateFlow().retryingOnFailure(onError = ::report)
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun stateFlow(): Flow<WidgetState> =
+    private fun rawStateFlow(): Flow<WidgetState> =
         combine(billing.isPro, currentBaby.selection) { pro, selection -> pro to selection.current }
             .flatMapLatest { (pro, baby) ->
                 if (!pro || baby == null) {
@@ -99,20 +103,21 @@ class WidgetUpdater @Inject constructor(
                 }
             }
 
+    /** A removed widget id or a failed update is reported and skipped; the next change, retry or tick renders again. */
     private fun render(state: WidgetState) {
-        val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(ComponentName(context, DozelogWidgetProvider::class.java))
-        if (ids.isEmpty()) return
-        manager.updateAppWidget(ids, remoteViews(context, state))
-    }
-
-    private fun report(e: Throwable) {
         try {
-            telemetry.recordNonFatal(e)
-        } catch (_: Exception) {
-            // Reporting must never be the thing that crashes.
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, DozelogWidgetProvider::class.java))
+            if (ids.isEmpty()) return
+            manager.updateAppWidget(ids, remoteViews(context, state))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            report(e)
         }
     }
+
+    private fun report(e: Throwable) = telemetry.reportQuietly(e)
 
     private companion object {
         const val HISTORY_DAYS = 7L
