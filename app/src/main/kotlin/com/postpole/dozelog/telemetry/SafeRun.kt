@@ -16,6 +16,11 @@ inline fun <T> Telemetry.runGuarded(block: () -> T): T? = try {
     null
 }
 
+/** Runs every start-up step in order; a failing step is reported once and never blocks the ones after it. */
+fun Telemetry.runInitSteps(vararg steps: () -> Unit) {
+    steps.forEach { step -> runGuarded { step() } }
+}
+
 /** Reports [e] without ever throwing. */
 fun Telemetry.reportQuietly(e: Throwable) {
     try {

@@ -18,7 +18,7 @@ import com.postpole.dozelog.domain.format.formatDuration
 import com.postpole.dozelog.domain.totals.TotalsEngine
 import com.postpole.dozelog.domain.widget.WidgetState
 import com.postpole.dozelog.domain.widget.buildWidgetState
-import com.postpole.dozelog.domain.widget.orEmptyOnFailure
+import com.postpole.dozelog.domain.widget.retryingOnFailure
 import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.telemetry.reportQuietly
 import dagger.hilt.EntryPoint
@@ -85,7 +85,7 @@ class WidgetUpdater @Inject constructor(
         }
     }
 
-    private fun stateFlow(): Flow<WidgetState> = rawStateFlow().orEmptyOnFailure(::report)
+    private fun stateFlow(): Flow<WidgetState> = rawStateFlow().retryingOnFailure(onError = ::report)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun rawStateFlow(): Flow<WidgetState> =
@@ -103,7 +103,7 @@ class WidgetUpdater @Inject constructor(
                 }
             }
 
-    /** A removed widget id or a failed update is reported and skipped; the next change or tick renders again. */
+    /** A removed widget id or a failed update is reported and skipped; the next change, retry or tick renders again. */
     private fun render(state: WidgetState) {
         try {
             val manager = AppWidgetManager.getInstance(context)

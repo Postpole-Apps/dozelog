@@ -21,6 +21,7 @@ import com.postpole.dozelog.telemetry.Breadcrumb
 import com.postpole.dozelog.telemetry.FatalCrashSanitizer
 import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.telemetry.runGuarded
+import com.postpole.dozelog.telemetry.runInitSteps
 import com.postpole.dozelog.timers.TimerNotifier
 import com.postpole.dozelog.widget.WidgetUpdater
 import dagger.hilt.android.HiltAndroidApp
@@ -55,17 +56,19 @@ class DozelogApp : Application() {
         FatalCrashSanitizer.install()
         // Each init step is isolated: one failing (billing connect, ads consent, Remote Config) is reported once
         // and never blocks onCreate or the steps after it.
-        telemetry.runGuarded { billing.start() }
-        telemetry.runGuarded { adsConfig.start() }
-        telemetry.runGuarded { adsController.start() }
-        telemetry.runGuarded { interstitials.start() }
-        telemetry.runGuarded { proPrompts.start() }
-        // Re-posts the timer notifications on every timer write, and once now (process restart).
-        telemetry.runGuarded { timerNotifier.start(appScope) }
-        // Keeps the feed reminder alarms in step with the feeds, the setting and Pro.
-        telemetry.runGuarded { feedReminders.start(appScope) }
-        // Keeps the home-screen widget in step with the data and Pro.
-        telemetry.runGuarded { widgetUpdater.start(appScope) }
+        telemetry.runInitSteps(
+            { billing.start() },
+            { adsConfig.start() },
+            { adsController.start() },
+            { interstitials.start() },
+            { proPrompts.start() },
+            // Re-posts the timer notifications on every timer write, and once now (process restart).
+            { timerNotifier.start(appScope) },
+            // Keeps the feed reminder alarms in step with the feeds, the setting and Pro.
+            { feedReminders.start(appScope) },
+            // Keeps the home-screen widget in step with the data and Pro.
+            { widgetUpdater.start(appScope) },
+        )
         appScope.launch { telemetry.runGuarded { sessionTracker.startSession() } }
         telemetry.runGuarded { logLaunch() }
         purgeTombstones()
