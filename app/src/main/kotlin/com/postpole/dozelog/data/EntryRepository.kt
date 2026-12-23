@@ -127,6 +127,12 @@ class EntryRepository @Inject constructor(
 
     fun countAllActive(): Flow<Int> = entries.countAllActive()
 
+    /** True while any baby has an active breast or bottle entry. */
+    fun observeAnyFeed(): Flow<Boolean> = entries.observeAnyFeed()
+
+    /** True while any baby has an active sleep entry. */
+    fun observeAnySleep(): Flow<Boolean> = entries.observeAnySleep()
+
     /** Distinct local days (in [zone]) that have at least one entry, oldest first. */
     fun distinctDaysWithEntries(babyId: String, zone: ZoneId): Flow<List<LocalDate>> =
         entries.observeStartTimes(babyId).map { starts ->

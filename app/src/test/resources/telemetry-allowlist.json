@@ -9,6 +9,7 @@
   "export_shared": ["range"],
   "first_launch": [],
   "free_limit_hit": ["limit"],
+  "onboarding_checklist_hidden": ["steps_done"],
   "onboarding_complete": ["units_volume", "units_weight"],
   "params": {
     "format": ["csv", "pdf"],
@@ -18,6 +19,7 @@
     "range": ["all", "last_30_days", "last_7_days"],
     "screen": ["about", "babies", "backup", "export", "growth", "history", "paywall", "pdf_preview", "settings", "setup", "timer_breast", "timer_pump", "timer_sleep", "today", "trends"],
     "status": ["error", "not_required", "obtained", "required_not_obtained"],
+    "steps_done": ["0", "1", "2", "3", "4"],
     "surface": ["card", "sheet"],
     "trigger": ["auto_entries_milestone", "auto_growth_logged", "auto_second_baby_added", "auto_trends_week_full", "babies", "custom_types", "entries_milestone", "growth_logged", "pdf", "second_baby_added", "settings", "trends_range", "trends_week_full", "widgets"],
     "units_volume": ["ml", "uk_fl_oz", "us_fl_oz"],

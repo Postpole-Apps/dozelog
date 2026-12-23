@@ -22,6 +22,7 @@ enum class AllowedParam(
     SURFACE("surface", SurfaceParam.entries),
     METHOD("method", MethodParam.entries),
     STATUS("status", ConsentStatusParam.entries),
+    STEPS_DONE("steps_done", StepsDoneParam.entries),
     ;
 
     fun accepts(value: Any): Boolean = when (value) {
@@ -37,6 +38,7 @@ enum class AllowedEvent(val wire: String, val params: Set<AllowedParam> = emptyS
     FIRST_LAUNCH("first_launch"),
     SCREEN_VIEW("screen_view", setOf(AllowedParam.SCREEN)),
     ONBOARDING_COMPLETE("onboarding_complete", setOf(AllowedParam.UNITS_VOLUME, AllowedParam.UNITS_WEIGHT)),
+    ONBOARDING_CHECKLIST_HIDDEN("onboarding_checklist_hidden", setOf(AllowedParam.STEPS_DONE)),
     ENTRY_SAVED("entry_saved"),
     EXPORT_COMPLETED("export_completed", setOf(AllowedParam.FORMAT)),
     EXPORT_SHARED("export_shared", setOf(AllowedParam.RANGE)),
