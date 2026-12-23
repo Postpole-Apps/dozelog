@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Button
@@ -132,6 +133,7 @@ fun ProPromptSheetContent(
             BenefitRow(Icons.Outlined.BarChart, R.string.pro_benefit_trends)
             BenefitRow(Icons.Outlined.PictureAsPdf, R.string.pro_benefit_pdf)
             BenefitRow(Icons.Outlined.Widgets, R.string.pro_benefit_widgets)
+            BenefitRow(Icons.Outlined.MoreHoriz, R.string.pro_benefit_more)
         }
         Button(
             onClick = onCta,

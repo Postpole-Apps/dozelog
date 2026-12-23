@@ -183,13 +183,15 @@ class ProPromptUiTest {
         assertEquals(1, ctaTaps.size)
     }
 
-    @Test fun sheet_hasThePreviewAndThreeBenefits() {
+    @Test fun sheet_hasThePreviewAndTheBenefits() {
         showSheet("TEST_PRICE")
         rule.onNodeWithText("30-day trends (Pro)").assertIsDisplayed()
         rule.onNodeWithContentDescription("Preview of 30-day trends").assertIsDisplayed()
         rule.onNodeWithText("30-day, 90-day and all-time trends").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("A PDF report you can take to a doctor visit").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("A PDF report and CSV export").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Home-screen widget and Quick Settings tiles").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("More than 2 babies, 7-day share, all-time search and custom feed reminders")
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test fun growthCard_hasNoLockIcon() = assertNoLockIcon(ProTrigger.GROWTH_LOGGED)

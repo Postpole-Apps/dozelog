@@ -1,5 +1,6 @@
 package com.postpole.dozelog
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -26,6 +27,21 @@ class ProFeatureCopyTest {
             }
         }
         return out
+    }
+
+    @Test
+    fun everyShownFeatureLineIsDefinedAndClean() {
+        val defined = proFeatureStrings().filter { it.first == "values" }.associate { it.second to it.third }
+        val shown = listOf(
+            "pro_feature_pdf", "pro_feature_csv", "pro_feature_trends", "pro_feature_widgets", "pro_feature_babies",
+            "pro_feature_share_search", "pro_feature_reminders", "pro_feature_ads", "pro_feature_data",
+        )
+        assertEquals("Every pro_feature_* string is shown once", shown.toSet(), defined.keys)
+        shown.forEach { id ->
+            val text = defined.getValue(id)
+            assertTrue("$id is blank", text.isNotBlank())
+            banned.forEach { assertTrue("$id contains \"$it\"", !text.contains(it, ignoreCase = true)) }
+        }
     }
 
     @Test
