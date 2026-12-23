@@ -3,7 +3,11 @@ package com.postpole.dozelog.ui.pro
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,41 +66,89 @@ fun ProScreen(onBack: () -> Unit, viewModel: ProViewModel = hiltViewModel()) {
             )
         },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                stringResource(if (isPro) R.string.pro_owned_title else R.string.pro_features_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            // Each line maps to a gate in code: Trends range, FREE_ACTIVE_BABIES, ads hidden.
-            listOf(
-                R.string.pro_feature_trends,
-                R.string.pro_feature_babies,
-                R.string.pro_feature_ads,
-                R.string.pro_feature_data,
-            ).forEach {
-                Text("• " + stringResource(it))
+        ProScreenContent(
+            isPro = isPro,
+            price = price,
+            pending = pending,
+            unavailable = unavailable,
+            canBuy = activity != null,
+            onBuy = { activity?.let(viewModel::buy) },
+            onRestore = viewModel::restore,
+            modifier = Modifier.padding(padding),
+        )
+    }
+}
+
+/** A heading and the feature lines under it. */
+data class ProFeatureGroup(@StringRes val heading: Int, val lines: List<Int>)
+
+/**
+ * Every Pro line, in display order, under at most three headings. Each line maps to a gate in code:
+ * PDF report (ReportViewModel), CSV export (ExportViewModel), Trends range (TrendsViewModel.selectRange),
+ * widget (WidgetState) and tiles (tileModel), FREE_ACTIVE_BABIES (BabyManager), 7-day share
+ * (TodayViewModel.shareWeek) and all-time search (filterHistory), feed reminder interval
+ * (FeedReminderPolicy), ads hidden.
+ */
+val ProFeatureGroups: List<ProFeatureGroup> = listOf(
+    ProFeatureGroup(
+        R.string.pro_group_reports,
+        listOf(R.string.pro_feature_pdf, R.string.pro_feature_csv, R.string.pro_feature_trends),
+    ),
+    ProFeatureGroup(
+        R.string.pro_group_daily,
+        listOf(
+            R.string.pro_feature_widgets,
+            R.string.pro_feature_babies,
+            R.string.pro_feature_share_search,
+            R.string.pro_feature_reminders,
+        ),
+    ),
+    ProFeatureGroup(R.string.pro_group_app, listOf(R.string.pro_feature_ads, R.string.pro_feature_data)),
+)
+
+/** The Pro screen body, scrollable so the buy button stays reachable at large font scales. */
+@Composable
+fun ProScreenContent(
+    isPro: Boolean,
+    price: String?,
+    pending: Boolean,
+    unavailable: Boolean,
+    canBuy: Boolean,
+    onBuy: () -> Unit,
+    onRestore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            stringResource(if (isPro) R.string.pro_owned_title else R.string.pro_features_title),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        ProFeatureGroups.forEach { group ->
+            Text(stringResource(group.heading), style = MaterialTheme.typography.titleSmall)
+            group.lines.forEach { Text("• " + stringResource(it)) }
+        }
+        when {
+            isPro -> Text(stringResource(R.string.pro_active), style = MaterialTheme.typography.titleMedium)
+            pending -> Text(stringResource(R.string.pro_pending))
+            unavailable && price == null -> Text(stringResource(R.string.pro_unavailable))
+            else -> Button(
+                onClick = onBuy,
+                enabled = price != null && canBuy,
+                modifier = Modifier.fillMaxWidth().testTag(PRO_BUY_TAG),
+            ) {
+                Text(price?.let { stringResource(R.string.pro_buy, it) } ?: stringResource(R.string.pro_loading))
             }
-            when {
-                isPro -> Text(stringResource(R.string.pro_active), style = MaterialTheme.typography.titleMedium)
-                pending -> Text(stringResource(R.string.pro_pending))
-                unavailable && price == null -> Text(stringResource(R.string.pro_unavailable))
-                else -> Button(
-                    onClick = { activity?.let(viewModel::buy) },
-                    enabled = price != null && activity != null,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(price?.let { stringResource(R.string.pro_buy, it) } ?: stringResource(R.string.pro_loading))
-                }
-            }
-            OutlinedButton(onClick = viewModel::restore, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.pro_restore))
-            }
+        }
+        OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.pro_restore))
         }
     }
 }
+
+const val PRO_BUY_TAG = "pro_buy_button"
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
