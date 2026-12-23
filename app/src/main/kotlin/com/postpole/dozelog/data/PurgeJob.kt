@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import com.postpole.dozelog.data.db.PurgeDao
+import com.postpole.dozelog.telemetry.Telemetry
+import com.postpole.dozelog.telemetry.runGuarded
 import kotlinx.coroutines.flow.first
 import java.time.Duration
 import java.time.Instant
@@ -35,6 +37,14 @@ class PurgeJob @Inject constructor(
         settings.edit { it[LAST_PURGE_AT] = nowMs }
         return true
     }
+
+    /**
+     * [purgeIfDue] that never throws: a failure is reported once (sanitized) and returns false. The deletes run in
+     * one transaction and the last-run stamp is written only after it commits, so a failure leaves every row in
+     * place and the purge simply runs again at the next launch.
+     */
+    suspend fun runSafely(now: Instant, telemetry: Telemetry): Boolean =
+        telemetry.runGuarded { purgeIfDue(now) } ?: false
 
     private companion object {
         val LAST_PURGE_AT = longPreferencesKey("last_purge_at")
