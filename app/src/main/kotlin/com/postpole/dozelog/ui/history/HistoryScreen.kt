@@ -75,6 +75,9 @@ import com.postpole.dozelog.ui.common.EmptyState
 import com.postpole.dozelog.ui.common.rowDescription
 import com.postpole.dozelog.ui.common.rowSemantics
 import com.postpole.dozelog.ui.quicklog.BottleSheet
+import com.postpole.dozelog.ui.quicklog.BreastEditSheet
+import com.postpole.dozelog.ui.quicklog.PumpEditSheet
+import com.postpole.dozelog.ui.quicklog.SleepEditSheet
 import com.postpole.dozelog.ui.quicklog.DiaperSheet
 import com.postpole.dozelog.ui.quicklog.EmptyStateLogSheet
 import com.postpole.dozelog.ui.quicklog.GrowthEntrySheet
@@ -100,6 +103,8 @@ fun HistoryScreen(
     contentPadding: PaddingValues = PaddingValues(),
     onOpenProForReport: () -> Unit = {},
     viewModel: HistoryViewModel = hiltViewModel(),
+    /** The share-report entry point; a parameter only so tests can run the screen without Hilt. */
+    reportButton: @Composable () -> Unit = { ShareReportButton(onOpenPro = onOpenProForReport) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -116,6 +121,16 @@ fun HistoryScreen(
                     snackbar.currentSnackbarData?.dismiss()
                     val result = snackbar.showSnackbar(
                         message = resources.getString(R.string.history_deleted),
+                        actionLabel = resources.getString(R.string.undo),
+                        withDismissAction = false,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.undo(event)
+                }
+                is HistoryEvent.Edited -> {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(
+                        message = resources.getString(R.string.history_saved),
                         actionLabel = resources.getString(R.string.undo),
                         withDismissAction = false,
                         duration = SnackbarDuration.Short,
@@ -155,7 +170,7 @@ fun HistoryScreen(
                         },
                     )
                 }
-                if (state.days.isNotEmpty()) ShareReportButton(onOpenPro = onOpenProForReport)
+                if (state.days.isNotEmpty()) reportButton()
                 HistoryContent(
                     onClearFilters = viewModel::clearFilters,
                     onOpenPro = onOpenProForReport,
@@ -198,15 +213,22 @@ fun HistoryScreen(
                     EntryType.NOTE -> NoteSheet(env, dismiss, item.entry) { text, start ->
                         viewModel.editNote(item.entry, text, start)
                     }
-                    // Breastfeed, pump and sleep have no sheet: they can only be deleted here.
-                    EntryType.BREAST, EntryType.PUMP, EntryType.SLEEP -> Unit
+                    EntryType.SLEEP -> SleepEditSheet(env, item.entry, dismiss) { start, end, place, note ->
+                        viewModel.editSleep(item, start, end, place, note)
+                    }
+                    EntryType.BREAST -> BreastEditSheet(env, item.entry, item.segments, dismiss) { start, leftMs, rightMs ->
+                        viewModel.editBreast(item, start, leftMs, rightMs)
+                    }
+                    EntryType.PUMP -> PumpEditSheet(env, item.entry, state.units.volume, dismiss) { start, end, left, right, mode, note ->
+                        viewModel.editPump(item, start, end, left, right, mode, note)
+                    }
                 }
             }
         }
     }
 }
 
-/** True when tapping the row opens an edit sheet. Running timers and the timer types are not editable here. */
+/** True when tapping the row opens an edit sheet. Running timers are not editable here; finished ones are. */
 fun HistoryItem.editable(): Boolean = when (this) {
     is HistoryItem.Growth -> true
     is HistoryItem.Log -> !running && entry.type in EDITABLE_TYPES
@@ -215,7 +237,10 @@ fun HistoryItem.editable(): Boolean = when (this) {
 /** True when a long-press logs the row again: bottle, diaper, solids and note rows that are not running. */
 fun HistoryItem.repeatable(): Boolean = this is HistoryItem.Log && !running && entry.type in REPEATABLE_TYPES
 
-private val EDITABLE_TYPES =setOf(EntryType.BOTTLE, EntryType.DIAPER, EntryType.SOLIDS, EntryType.NOTE)
+private val EDITABLE_TYPES = setOf(
+    EntryType.BOTTLE, EntryType.DIAPER, EntryType.SOLIDS, EntryType.NOTE,
+    EntryType.SLEEP, EntryType.BREAST, EntryType.PUMP,
+)
 
 /** The list, or the empty state without entries. Stateless, so it can be shown without a view model. */
 @Composable

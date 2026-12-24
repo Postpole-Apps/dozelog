@@ -37,6 +37,7 @@ fun TimeRow(
     onSelect: (StartTime) -> Unit,
     env: QuickLogEnv,
     modifier: Modifier = Modifier,
+    dialogTitle: String = stringResource(R.string.time_dialog_title),
 ) {
     val is24Hour = env.is24Hour
     var picking by remember { mutableStateOf(false) }
@@ -51,6 +52,7 @@ fun TimeRow(
         )
         if (picking) {
             CustomTimeDialog(
+                title = dialogTitle,
                 initial = editing.time,
                 is24Hour = is24Hour,
                 onConfirm = {
@@ -97,6 +99,7 @@ fun TimeRow(
     }
     if (picking) {
         CustomTimeDialog(
+            title = dialogTitle,
             initial = (selected as? StartTime.Custom)?.time ?: env.nowTime,
             is24Hour = is24Hour,
             onConfirm = {
@@ -113,11 +116,17 @@ private fun clockText(time: LocalTime, is24Hour: Boolean): String =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CustomTimeDialog(initial: LocalTime, is24Hour: Boolean, onConfirm: (LocalTime) -> Unit, onDismiss: () -> Unit) {
+private fun CustomTimeDialog(
+    title: String,
+    initial: LocalTime,
+    is24Hour: Boolean,
+    onConfirm: (LocalTime) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = is24Hour)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.time_dialog_title)) },
+        title = { Text(title) },
         text = { TimePicker(state = state) },
         confirmButton = { TextButton(onClick = { onConfirm(LocalTime.of(state.hour, state.minute)) }) { Text(stringResource(R.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },

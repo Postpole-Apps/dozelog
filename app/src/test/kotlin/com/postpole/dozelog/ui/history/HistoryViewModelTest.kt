@@ -64,7 +64,7 @@ class HistoryViewModelTest {
 
     private val jan15 = LocalDate.of(2027, 1, 15)
 
-    private fun vm(zone: ZoneId = ZoneOffset.UTC, pro: Boolean = false): HistoryViewModel {
+    private fun vm(zone: ZoneId = ZoneOffset.UTC, pro: Boolean = false, sink: RecordingSink = RecordingSink()): HistoryViewModel {
         val e = DbEnv(tmp.newFolder()).also { env = it }
         runBlocking { e.babies.add(baby("baby-1")) }
         val settings = SettingsRepository(e.settingsStore)
@@ -73,7 +73,7 @@ class HistoryViewModelTest {
             entries = e.entries,
             growth = e.growthRepo,
             settings = settings,
-            telemetry = GuardedTelemetry(RecordingSink(), debug = true),
+            telemetry = GuardedTelemetry(sink, debug = true),
             clock = e.clock,
             zone = zone,
             timeFormat = TimeFormatProvider { true },
@@ -297,6 +297,183 @@ class HistoryViewModelTest {
         v.waitFor { it.ids().size == 3 }
         v.state.value.days.single().items.forEach { v.logAgain(it) }
         assertEquals(3, v.state.value.ids().size)
+    }
+
+    private fun HistoryViewModel.logItem(id: String) =
+        state.value.days.flatMap { it.items }.filterIsInstance<HistoryItem.Log>().first { it.id == id }
+
+    private fun at(hour: Int, minute: Int) = StartTime.OnDay(jan15, LocalTime.of(hour, minute))
+
+    @Test
+    fun editingASleepChangesItsTimesAndPlaceButNeverItsIdentity() {
+        val v = vm()
+        runBlocking {
+            env!!.entries.insert(logEntry("s", type = EntryType.SLEEP, startAt = T0 - 6 * HOUR, endAt = T0 - 4 * HOUR)) // 02:00-04:00
+        }
+        v.waitFor { it.ids() == listOf("s") }
+        val before = runBlocking { env!!.db.logEntryDao().getById("s")!! }
+        env!!.clock.nowMs += 5 * MIN
+
+        val error = v.editSleep(v.logItem("s"), at(2, 0), LocalTime.of(5, 30), com.postpole.dozelog.data.db.SleepPlace.CRIB, " woke late ")
+        assertEquals(null, error)
+        v.waitFor { s -> s.days.flatMap { it.items }.any { it.id == "s" && (it as HistoryItem.Log).entry.endAt == T0 - 150 * MIN } }
+
+        val after = runBlocking { env!!.db.logEntryDao().getById("s")!! }
+        assertEquals(T0 - 6 * HOUR, after.startAt)
+        assertEquals(T0 - 150 * MIN, after.endAt) // 05:30
+        assertEquals(com.postpole.dozelog.data.db.SleepPlace.CRIB, after.sleepPlace)
+        assertEquals("woke late", after.note)
+        assertEquals(before.id, after.id)
+        assertEquals(before.babyId, after.babyId)
+        assertEquals(before.type, after.type)
+        assertEquals(before.createdAt, after.createdAt)
+        assertTrue(after.updatedAt > before.updatedAt)
+    }
+
+    @Test
+    fun anEndClockTimeBeforeTheStartMeansTheNextDay() {
+        val v = vm()
+        runBlocking {
+            env!!.entries.insert(logEntry("s", type = EntryType.SLEEP, startAt = T0 - 9 * HOUR, endAt = T0 - 6 * HOUR)) // 23:00 Jan 14 - 02:00
+        }
+        v.waitFor { it.ids() == listOf("s") }
+        assertEquals(null, v.editSleep(v.logItem("s"), StartTime.OnDay(jan15.minusDays(1), LocalTime.of(23, 0)), LocalTime.of(3, 0), null, null))
+        v.waitFor { s -> s.days.flatMap { it.items }.any { (it as HistoryItem.Log).entry.endAt == T0 - 5 * HOUR } }
+    }
+
+    @Test
+    fun anInvalidSleepEditIsRefusedAndNothingIsWritten() {
+        val v = vm()
+        runBlocking { env!!.entries.insert(logEntry("s", type = EntryType.SLEEP, startAt = T0 - 6 * HOUR, endAt = T0 - 4 * HOUR)) }
+        v.waitFor { it.ids() == listOf("s") }
+        val item = v.logItem("s")
+        // End equal to start, and a start after now (clock is 08:00).
+        assertEquals(
+            com.postpole.dozelog.domain.history.EntryEditError.END_NOT_AFTER_START,
+            v.editSleep(item, at(2, 0), LocalTime.of(2, 0), null, null),
+        )
+        assertEquals(
+            com.postpole.dozelog.domain.history.EntryEditError.START_IN_FUTURE,
+            v.editSleep(item, at(9, 0), LocalTime.of(10, 0), null, null),
+        )
+        assertEquals(item.entry, runBlocking { env!!.db.logEntryDao().getById("s")!! })
+    }
+
+    @Test
+    fun editingBreastDurationsReplacesTheSegmentsAndLeavesNoneOrphaned() {
+        val v = vm()
+        runBlocking {
+            env!!.entries.insert(
+                logEntry("b", type = EntryType.BREAST, startAt = T0 - HOUR, endAt = T0 - 30 * MIN),
+                listOf(
+                    com.postpole.dozelog.data.segment("s1", "b", com.postpole.dozelog.data.db.Side.LEFT, T0 - HOUR, T0 - 45 * MIN),
+                    com.postpole.dozelog.data.segment("s2", "b", com.postpole.dozelog.data.db.Side.RIGHT, T0 - 45 * MIN, T0 - 30 * MIN),
+                ),
+            )
+        }
+        v.waitFor { s -> (s.days.firstOrNull()?.items?.firstOrNull() as? HistoryItem.Log)?.segments?.size == 2 }
+
+        // 07:00 start, left 10m 30s, right 5m.
+        assertEquals(null, v.editBreast(v.logItem("b"), at(7, 0), 630_000L, 300_000L))
+        v.waitFor { s -> (s.days.first().items.first() as HistoryItem.Log).entry.endAt == T0 - HOUR + 930_000L }
+
+        val live = runBlocking { env!!.db.breastSegmentDao().forEntry("b") }
+        assertEquals(2, live.size)
+        assertEquals(listOf(630_000L, 300_000L), live.map { it.endAt!! - it.startAt })
+        assertEquals(listOf(com.postpole.dozelog.data.db.Side.LEFT, com.postpole.dozelog.data.db.Side.RIGHT), live.map { it.side })
+        assertTrue(live.none { it.id == "s1" || it.id == "s2" })
+        // The old rows are soft-deleted, not left live.
+        assertTrue(runBlocking { env!!.db.breastSegmentDao().getById("s1")!!.deleted })
+        assertTrue(runBlocking { env!!.db.breastSegmentDao().getById("s2")!!.deleted })
+    }
+
+    @Test
+    fun undoRestoresTheOldRowAndSegments() {
+        val v = vm()
+        val old = listOf(
+            com.postpole.dozelog.data.segment("s1", "b", com.postpole.dozelog.data.db.Side.LEFT, T0 - HOUR, T0 - 45 * MIN),
+            com.postpole.dozelog.data.segment("s2", "b", com.postpole.dozelog.data.db.Side.RIGHT, T0 - 45 * MIN, T0 - 30 * MIN),
+        )
+        runBlocking {
+            env!!.entries.insert(logEntry("b", type = EntryType.BREAST, startAt = T0 - HOUR, endAt = T0 - 30 * MIN), old)
+        }
+        v.waitFor { s -> (s.days.firstOrNull()?.items?.firstOrNull() as? HistoryItem.Log)?.segments?.size == 2 }
+        val item = v.logItem("b")
+        val events = mutableListOf<HistoryEvent>()
+        scope.launch { v.events.collect { events += it } }
+
+        v.editBreast(item, at(7, 0), 120_000L, 60_000L)
+        v.waitFor { s -> (s.days.first().items.first() as HistoryItem.Log).entry.endAt == T0 - HOUR + 180_000L }
+        runBlocking { until { events.any { it is HistoryEvent.Edited } } }
+        v.undo(events.filterIsInstance<HistoryEvent.Edited>().single())
+        v.waitFor { s -> (s.days.first().items.first() as HistoryItem.Log).entry.endAt == T0 - 30 * MIN }
+
+        val live = runBlocking { env!!.db.breastSegmentDao().forEntry("b") }
+        assertEquals(listOf("s1", "s2"), live.map { it.id })
+        assertEquals(old.map { it.startAt to it.endAt }, live.map { it.startAt to it.endAt })
+        assertEquals(item.entry.startAt, runBlocking { env!!.db.logEntryDao().getById("b")!!.startAt })
+    }
+
+    @Test
+    fun undoRestoresAnEditedPump() {
+        val v = vm()
+        runBlocking {
+            env!!.entries.insert(
+                logEntry("p", type = EntryType.PUMP, startAt = T0 - 2 * HOUR, endAt = T0 - 105 * MIN)
+                    .copy(pumpLeftMl = 40.0, pumpRightMl = 50.0, pumpMode = com.postpole.dozelog.data.db.PumpMode.BOTH),
+            )
+        }
+        v.waitFor { it.ids() == listOf("p") }
+        val item = v.logItem("p")
+        val events = mutableListOf<HistoryEvent>()
+        scope.launch { v.events.collect { events += it } }
+
+        assertEquals(null, v.editPump(item, at(6, 0), LocalTime.of(6, 30), 10.0, 0.0, com.postpole.dozelog.data.db.PumpMode.LEFT, null))
+        v.waitFor { s -> (s.days.first().items.first() as HistoryItem.Log).entry.pumpLeftMl == 10.0 }
+        runBlocking { until { events.any { it is HistoryEvent.Edited } } }
+        v.undo(events.filterIsInstance<HistoryEvent.Edited>().single())
+        v.waitFor { s -> (s.days.first().items.first() as HistoryItem.Log).entry.pumpLeftMl == 40.0 }
+        val restored = runBlocking { env!!.db.logEntryDao().getById("p")!! }
+        assertEquals(item.entry.endAt, restored.endAt)
+        assertEquals(50.0, restored.pumpRightMl!!, 0.0)
+        assertEquals(com.postpole.dozelog.data.db.PumpMode.BOTH, restored.pumpMode)
+    }
+
+    @Test
+    fun aFailingWriteReportsOneSanitizedNonFatalAndLeavesTheDataUnchanged() {
+        val sink = RecordingSink()
+        val v = vm(sink = sink)
+        runBlocking { env!!.entries.insert(logEntry("s", type = EntryType.SLEEP, startAt = T0 - 6 * HOUR, endAt = T0 - 4 * HOUR)) }
+        v.waitFor { it.ids() == listOf("s") }
+        val stored = runBlocking { env!!.db.logEntryDao().getById("s")!! }
+        val events = mutableListOf<HistoryEvent>()
+        scope.launch { v.events.collect { events += it } }
+
+        // The row vanished under the sheet (a failing write): the repository throws and rolls back.
+        val ghost = HistoryItem.Log(stored.copy(id = "ghost"), emptyList())
+        assertEquals(null, v.editSleep(ghost, at(2, 0), LocalTime.of(5, 0), null, "private words"))
+        runBlocking { until { events.any { it == HistoryEvent.UpdateFailed } } }
+
+        assertEquals(1, sink.nonFatals.size)
+        assertTrue("private words" !in sink.nonFatals.single().toString())
+        assertTrue(events.none { it is HistoryEvent.Edited })
+        assertEquals(stored, runBlocking { env!!.db.logEntryDao().getById("s")!! })
+    }
+
+    @Test
+    fun finishedTimerRowsAreEditableAndRunningOnesAreNot() {
+        val v = vm()
+        runBlocking {
+            env!!.entries.insert(logEntry("sleep", type = EntryType.SLEEP, startAt = T0 - 6 * HOUR, endAt = T0 - 4 * HOUR))
+            env!!.entries.insert(logEntry("breast", type = EntryType.BREAST, startAt = T0 - 3 * HOUR, endAt = T0 - 150 * MIN))
+            env!!.entries.insert(logEntry("pump", type = EntryType.PUMP, startAt = T0 - 2 * HOUR, endAt = T0 - 105 * MIN))
+            env!!.entries.insert(logEntry("run-sleep", type = EntryType.SLEEP, startAt = T0 - 5 * MIN, endAt = null))
+            env!!.entries.insert(logEntry("run-breast", type = EntryType.BREAST, startAt = T0 - 6 * MIN, endAt = null))
+            env!!.entries.insert(logEntry("run-pump", type = EntryType.PUMP, startAt = T0 - 7 * MIN, endAt = null))
+        }
+        v.waitFor { it.ids().size == 6 }
+        listOf("sleep", "breast", "pump").forEach { assertTrue(it, v.logItem(it).editable()) }
+        listOf("run-sleep", "run-breast", "run-pump").forEach { assertFalse(it, v.logItem(it).editable()) }
     }
 
     @Test
