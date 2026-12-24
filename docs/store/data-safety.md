@@ -16,6 +16,19 @@ Wording rule for every store text: the only customer-facing data message is that
   - `DeviceIdProvider` makes a random per-install id for database rows. It is stored only on the device and never goes to analytics.
 - No account, no login, no server of ours.
 
+## Permissions declared in the manifest
+
+One line per `<uses-permission>` in `app/src/main/AndroidManifest.xml`, in the form `` - `NAME`: reason ``. `ManifestDataSafetyTest` checks that this list and the manifest match exactly.
+
+- `android.permission.INTERNET`: Firebase, Crashlytics, ads, consent and Play Billing talk to Google servers.
+- `com.google.android.gms.permission.AD_ID`: Advertising ID for ads and Google Ads measurement; stays declared, never removed.
+- `android.permission.POST_NOTIFICATIONS`: ongoing timer notification and feed reminders, asked in context on the first timer start.
+- `android.permission.RECEIVE_BOOT_COMPLETED`: re-post running timers and reschedule feed reminders after a reboot or app update.
+
+## When you add a permission
+
+Update this file and `ManifestDataSafetyTest` in the same PR. Add a line to the permissions list above, check the Data safety table and the SDK table, and add any new exported component to the allowed list in the test. The test fails if the manifest and this list differ.
+
 ## SDKs that send data off the device
 
 | SDK | What it is used for | Notes from the code |
