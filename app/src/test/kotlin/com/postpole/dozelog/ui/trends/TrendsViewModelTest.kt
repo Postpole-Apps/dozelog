@@ -221,6 +221,48 @@ class TrendsViewModelTest {
         assertEquals(1, hardGates.get())
     }
 
+    /** Three logged days in each of the two 7-day periods (days 1-3 and 8-10 before today). */
+    private fun seedComparisonDays() = runBlocking {
+        (listOf(1, 2, 3) + listOf(8, 9, 10)).forEach { d ->
+            env!!.entries.insert(logEntry("c$d", startAt = T0 - d * DAY, amountMl = 90.0))
+        }
+    }
+
+    @Test
+    fun freeUserGetsTheComparisonTeaserNeverTheNumbers() {
+        val v = vm(pro = false)
+        seedComparisonDays()
+        v.waitFor { it.comparison == ComparisonUi.Teaser }
+        assertEquals(ComparisonUi.Teaser, v.state.value.comparison)
+    }
+
+    @Test
+    fun proUserGetsTheComparisonCard() {
+        val v = vm(pro = true)
+        seedComparisonDays()
+        v.waitFor { it.comparison is ComparisonUi.Ready }
+        val ready = v.state.value.comparison as ComparisonUi.Ready
+        assertEquals(7, ready.comparison.periodDays)
+        assertTrue(ready.comparison.rows.all { it.isNoChange })
+    }
+
+    @Test
+    fun comparisonSaysNotEnoughWhenAPeriodHasFewerThanThreeDays() {
+        val v = vm(pro = true)
+        seedFeedDays(2)
+        v.waitFor { it.hasFullDay }
+        assertEquals(ComparisonUi.NotEnough, v.state.value.comparison)
+    }
+
+    @Test
+    fun comparisonIsHiddenForAllTime() {
+        val v = vm(pro = true)
+        seedComparisonDays()
+        v.waitFor { it.comparison is ComparisonUi.Ready }
+        v.selectRange(TrendsRange.ALL)
+        v.waitFor { it.range == TrendsRange.ALL && it.comparison == ComparisonUi.Hidden }
+    }
+
     @Test
     fun allTimeStartsOnTheFirstEntryDay() {
         val entry = logEntry("x", startAt = Instant.parse("2027-01-01T10:00:00Z").toEpochMilli(), amountMl = 50.0)

@@ -62,6 +62,19 @@
     <string name="patterns_first_feed">Typical first feed: %1$s</string>
     <string name="patterns_bedtime">Typical bedtime: %1$s</string>
     <string name="patterns_basis">Based on the last 14 days.</string>
+    <string name="compare_title">Compared with the previous %1$d days</string>
+    <string name="compare_not_enough">Not enough days to compare yet.</string>
+    <string name="compare_teaser">See how these days compare with the days before.</string>
+    <string name="compare_no_change">No change</string>
+    <string name="compare_label_feeds">Feeds</string>
+    <string name="compare_label_milk">Milk volume</string>
+    <string name="compare_label_sleep">Sleep</string>
+    <string name="compare_label_diapers">Diapers</string>
+    <plurals name="compare_delta_feeds"><item quantity="one">%1$s feed a day</item><item quantity="other">%1$s feeds a day</item></plurals>
+    <string name="compare_delta_milk">%1$s of milk a day</string>
+    <string name="compare_delta_sleep">%1$s of sleep a day</string>
+    <plurals name="compare_delta_diapers"><item quantity="one">%1$s diaper a day</item><item quantity="other">%1$s diapers a day</item></plurals>
+    <string name="compare_averages">Average a day: %1$s now, %2$s before</string>
     <string name="cd_trends_chart">%1$s, %2$s</string>
     <string name="growth_empty_title">No measurements yet</string>
     <string name="growth_empty_body">Add weight, length or head size after a checkup.</string>
