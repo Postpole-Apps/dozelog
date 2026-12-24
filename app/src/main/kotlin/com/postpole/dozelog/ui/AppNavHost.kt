@@ -168,6 +168,14 @@ fun AppNavHost(
                         showProPrompts,
                         onOpenTimer = { kind, babyId -> navController.navigate(Routes.timer(kind, babyId)) },
                         backupCard = { com.postpole.dozelog.ui.today.BackupNudgeCard(it) },
+                        checklistCard = { modifier, onStep ->
+                            com.postpole.dozelog.ui.today.GettingStartedHost(
+                                modifier,
+                                onStep,
+                                onOpenPro = { onOpenPro(TriggerParam.WIDGETS) },
+                            )
+                        },
+                        onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     )
                 }
             }

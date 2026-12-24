@@ -57,6 +57,15 @@ enum class ConsentStatusParam(override val wire: String) : TelemetryValue {
     REQUIRED_NOT_OBTAINED("required_not_obtained"), ERROR("error"),
 }
 
+/** How many Getting started steps were done when the card was hidden (0 to 4). */
+enum class StepsDoneParam(override val wire: String) : TelemetryValue {
+    ZERO("0"), ONE("1"), TWO("2"), THREE("3"), FOUR("4");
+
+    companion object {
+        fun of(done: Int): StepsDoneParam = entries[done.coerceIn(0, entries.size - 1)]
+    }
+}
+
 /** The only user property value: free | remove_ads | pro. */
 enum class EntitlementParam(override val wire: String) : TelemetryValue {
     FREE("free"), REMOVE_ADS("remove_ads"), PRO("pro"),

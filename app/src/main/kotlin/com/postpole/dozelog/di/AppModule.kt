@@ -101,6 +101,11 @@ object AppModule {
         impl: com.postpole.dozelog.ui.today.PackageInstallTimeSource,
     ): com.postpole.dozelog.ui.today.InstallTimeSource = impl
 
+    @Provides
+    fun provideWidgetPlacement(
+        impl: com.postpole.dozelog.widget.SystemWidgetPlacement,
+    ): com.postpole.dozelog.widget.WidgetPlacement = impl
+
     /** The device locale at the time it is asked for (Setup unit prefill). */
     @Provides
     fun provideLocale(): java.util.Locale = java.util.Locale.getDefault()

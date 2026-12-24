@@ -50,6 +50,7 @@ import com.postpole.dozelog.R
 import com.postpole.dozelog.ads.PromptScreen
 import com.postpole.dozelog.ads.ScreenSignals
 import com.postpole.dozelog.domain.format.formatDuration
+import com.postpole.dozelog.domain.onboarding.ChecklistStep
 import com.postpole.dozelog.domain.timer.TimerEngine
 import com.postpole.dozelog.domain.timer.TimerKind
 import com.postpole.dozelog.domain.timer.TimerSnapshot
@@ -99,6 +100,9 @@ fun TodayScreen(
     showProPrompts: Boolean = true,
     onOpenTimer: (TimerKind, String) -> Unit = { _, _ -> },
     backupCard: (@Composable (Modifier) -> Unit)? = null,
+    // The Getting started card. It gets the step handler; it is not drawn while the Undo snackbar is up.
+    checklistCard: (@Composable (Modifier, (ChecklistStep) -> Unit) -> Unit)? = null,
+    onOpenSettings: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
     slots: TodayPromptSlots = remember(onOpenPro) { TodayPromptSlots.pro(onOpenPro) },
 ) {
@@ -205,6 +209,16 @@ fun TodayScreen(
                     viewModel.shareWeek(resources.getString(R.string.app_name), resources.getString(R.string.default_baby_name))
                 },
                 backupCard = backupCard,
+                checklistCard = if (checklistCard != null && !snackbarVisible) ({
+                    checklistCard(Modifier) { step ->
+                        when (step) {
+                            ChecklistStep.FIRST_FEED -> sheet = QuickLog.BOTTLE
+                            ChecklistStep.SLEEP_TIMER -> state.baby?.id?.let { onOpenTimer(TimerKind.SLEEP, it) }
+                            ChecklistStep.FEED_REMINDER -> onOpenSettings()
+                            ChecklistStep.WIDGET -> Unit // Handled by the card itself (Pro hint or Pro screen).
+                        }
+                    }
+                }) else null,
                 card =if (promptsLive) ({ slots.card(Modifier.padding(top = Spacing.s), signals) }) else null,
             )
         }
@@ -263,6 +277,7 @@ fun TodayContent(
     onShareToday: () -> Unit = {},
     onShareWeek: () -> Unit = {},
     backupCard: (@Composable (Modifier) -> Unit)? = null,
+    checklistCard: (@Composable () -> Unit)? = null,
 ) {
     val margin = Modifier.padding(horizontal = Sizes.screenMargin)
     // Only ticks while a timer runs, so a quiet Today never wakes every second.
@@ -313,6 +328,10 @@ fun TodayContent(
             )
         }
         item(key = "tiles") { QuickLogGrid(QUICK_LOG_TILES, onTile, margin, runningTiles) }
+        // Last, so it hiding under the Undo snackbar never moves the tiles above it. It hides itself while a timer runs.
+        if (checklistCard != null) {
+            item(key = "getting-started") { checklistCard() }
+        }
     }
 }
 

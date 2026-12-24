@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.postpole.dozelog.domain.units.LengthUnit
 import com.postpole.dozelog.domain.units.UnitPrefs
 import com.postpole.dozelog.domain.units.VolumeUnit
@@ -110,6 +111,27 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[FEED_REMINDER_INTERVAL_MIN] = minutes }
     }
 
+    /** Epoch ms when the Getting started window began, or null before it did. Not in the backup file. */
+    val checklistStartedAt: Flow<Long?> = dataStore.data.map { it[CHECKLIST_STARTED_AT] }
+
+    /** Names of the Getting started steps that were ticked. A step never un-ticks. */
+    val checklistDone: Flow<Set<String>> = dataStore.data.map { it[CHECKLIST_DONE] ?: emptySet() }
+
+    val checklistHidden: Flow<Boolean> = dataStore.data.map { it[CHECKLIST_HIDDEN] ?: false }
+
+    /** Starts the window at [nowMs] unless it already started. */
+    suspend fun startChecklistIfNeeded(nowMs: Long) {
+        dataStore.edit { if (it[CHECKLIST_STARTED_AT] == null) it[CHECKLIST_STARTED_AT] = nowMs }
+    }
+
+    suspend fun markChecklistDone(names: Set<String>) {
+        dataStore.edit { it[CHECKLIST_DONE] = (it[CHECKLIST_DONE] ?: emptySet()) + names }
+    }
+
+    suspend fun hideChecklist() {
+        dataStore.edit { it[CHECKLIST_HIDDEN] = true }
+    }
+
     suspend fun setCurrentBabyId(id: String) {
         dataStore.edit { it[CURRENT_BABY_ID] = id }
     }
@@ -152,6 +174,9 @@ class SettingsRepository @Inject constructor(
             it.remove(SETUP_COMPLETE)
             it.remove(FEED_REMINDER_ENABLED)
             it.remove(FEED_REMINDER_INTERVAL_MIN)
+            it.remove(CHECKLIST_STARTED_AT)
+            it.remove(CHECKLIST_DONE)
+            it.remove(CHECKLIST_HIDDEN)
         }
     }
 
@@ -171,5 +196,8 @@ class SettingsRepository @Inject constructor(
         val NOTIF_DENIED_DISMISSED_AT = longPreferencesKey("notif_denied_dismissed_at")
         val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
         val BACKUP_NUDGE_DISMISSED_AT = longPreferencesKey("backup_nudge_dismissed_at")
+        val CHECKLIST_STARTED_AT = longPreferencesKey("checklist_started_at")
+        val CHECKLIST_DONE = stringSetPreferencesKey("checklist_done")
+        val CHECKLIST_HIDDEN = booleanPreferencesKey("checklist_hidden")
     }
 }
