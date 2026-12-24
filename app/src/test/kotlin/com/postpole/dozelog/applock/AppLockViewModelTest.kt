@@ -1,6 +1,8 @@
 package com.postpole.dozelog.applock
 
+import android.os.Looper
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.lifecycle.viewModelScope
 import com.postpole.dozelog.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +25,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -50,13 +53,28 @@ class AppLockViewModelTest {
     }
 
     @After fun tearDown() {
+        // Stop the ViewModels' coroutines first so none touches Dispatchers.Main while other tests set it.
+        created.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
         scope.cancel()
     }
 
-    private fun vm(auth: AppAuthenticator) = AppLockViewModel(settings, controller, auth)
+    private val created = mutableListOf<AppLockViewModel>()
+
+    private fun vm(auth: AppAuthenticator) = AppLockViewModel(settings, controller, auth).also { created += it }
 
     private fun enabled() = runBlocking { settings.appLockEnabled.first() }
+
+    /** Waits for the stored setting to reach [want]; the write runs on the DataStore's own dispatcher. */
+    private fun awaitEnabled(want: Boolean): Boolean {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (enabled() != want && System.nanoTime() < deadline) {
+            // The ViewModel resumes on the (paused) Robolectric main looper after the DataStore write.
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        return enabled()
+    }
 
     /** Waits for the gate to reach [want]. */
     private fun awaitGate(vm: AppLockViewModel, want: LockGate) = runBlocking {
@@ -123,7 +141,7 @@ class AppLockViewModelTest {
         assertFalse(enabled())
         auth.succeeds = true
         vm.setEnabled(true)
-        assertTrue(enabled())
+        assertTrue(awaitEnabled(true))
         assertEquals(2, auth.prompts)
         // The person who just proved it is them is not locked out of the Settings screen.
         awaitGate(vm, LockGate.OPEN)
@@ -133,7 +151,7 @@ class AppLockViewModelTest {
         runBlocking { settings.setAppLockEnabled(true) }
         val auth = FakeAuthenticator()
         vm(auth).setEnabled(false)
-        assertFalse(enabled())
+        assertFalse(awaitEnabled(false))
         assertEquals(0, auth.prompts)
     }
 }
