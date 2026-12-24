@@ -2,7 +2,10 @@ package com.postpole.dozelog.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.postpole.dozelog.data.DatabaseHealth
+import com.postpole.dozelog.data.DatabaseState
 import com.postpole.dozelog.data.SettingsRepository
+import kotlinx.coroutines.launch
 import com.postpole.dozelog.data.ThemeMode
 import com.postpole.dozelog.telemetry.ScreenName
 import com.postpole.dozelog.telemetry.Telemetry
@@ -22,13 +25,25 @@ data class ThemeState(val mode: ThemeMode = ThemeMode.SYSTEM, val dynamicColor: 
 class MainViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val telemetry: Telemetry,
+    private val health: DatabaseHealth,
 ) : ViewModel() {
 
     val theme: StateFlow<ThemeState> = combine(settings.themeMode, settings.dynamicColor, ::ThemeState)
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeState())
 
-    /** Read once at launch: `setup` until setup and the adult confirmation are both done, else `today`. Null while loading. */
+    /** Whether the database opens. Checked once here, off the main thread, before any screen reads data. */
+    val databaseState: StateFlow<DatabaseState> = health.state
+
+    init {
+        viewModelScope.launch { health.check() }
+    }
+
+    /**
+     * Read once the database is healthy: `setup` until setup and the adult confirmation are both done, else `today`.
+     * Null while loading, and while the recovery screen is showing.
+     */
     val startRoute: StateFlow<String?> = flow {
+        health.state.first { it == DatabaseState.HEALTHY }
         emit(Routes.startDestination(settings.setupComplete.first(), settings.adultConfirmed.first()))
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 

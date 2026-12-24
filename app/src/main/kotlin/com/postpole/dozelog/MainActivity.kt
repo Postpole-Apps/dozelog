@@ -17,7 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.ads.ConsentManager
+import com.postpole.dozelog.data.DatabaseState
 import com.postpole.dozelog.data.ThemeMode
+import com.postpole.dozelog.ui.recovery.RecoveryHost
 import com.postpole.dozelog.telemetry.Telemetry
 import com.postpole.dozelog.telemetry.TriggerParam
 import com.postpole.dozelog.domain.timer.TimerKind
@@ -59,7 +61,9 @@ class MainActivity : ComponentActivity() {
             DozelogTheme(darkTheme = dark, dynamicColor = theme.dynamicColor) {
                 // Blank for the instant it takes to read the two setup flags.
                 val start by viewModel.startRoute.collectAsStateWithLifecycle()
-                start?.let {
+                val dbState by viewModel.databaseState.collectAsStateWithLifecycle()
+                if (dbState == DatabaseState.UNREADABLE) RecoveryHost()
+                start?.takeIf { dbState == DatabaseState.HEALTHY }?.let {
                     AppNavHost(
                         startDestination = it,
                         onScreen = viewModel::onScreen,
