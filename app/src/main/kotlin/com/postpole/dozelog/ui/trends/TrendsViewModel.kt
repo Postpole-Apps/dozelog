@@ -12,6 +12,8 @@ import com.postpole.dozelog.data.db.BreastSegment
 import com.postpole.dozelog.data.db.LogEntry
 import com.postpole.dozelog.domain.patterns.Patterns
 import com.postpole.dozelog.domain.patterns.PatternsEngine
+import com.postpole.dozelog.domain.trends.PeriodComparison
+import com.postpole.dozelog.domain.trends.PeriodComparisonEngine
 import com.postpole.dozelog.domain.totals.TotalsEngine
 import com.postpole.dozelog.domain.units.VolumeUnit
 import com.postpole.dozelog.telemetry.AllowedEvent
@@ -70,6 +72,20 @@ sealed interface PatternsUi {
     data class Ready(val patterns: Patterns, val is24Hour: Boolean) : PatternsUi
 }
 
+/** What the "Compared with the previous period" card shows. A free user never gets [Ready]. */
+sealed interface ComparisonUi {
+    /** No comparison for this range (All time has no earlier period). */
+    data object Hidden : ComparisonUi
+
+    /** Either period has fewer than three days with entries. */
+    data object NotEnough : ComparisonUi
+
+    /** Enough data, free user: a one-line teaser and the Pro card. */
+    data object Teaser : ComparisonUi
+
+    data class Ready(val comparison: PeriodComparison.Ready, val unit: VolumeUnit) : ComparisonUi
+}
+
 data class TrendsState(
     val loaded: Boolean = false,
     val baby: Baby? = null,
@@ -79,6 +95,7 @@ data class TrendsState(
     val series: TrendsSeries? = null,
     val volumeUnit: VolumeUnit = VolumeUnit.ML,
     val patterns: PatternsUi = PatternsUi.NotEnough,
+    val comparison: ComparisonUi = ComparisonUi.Hidden,
 )
 
 sealed interface TrendsEvent {
@@ -181,8 +198,21 @@ class TrendsViewModel internal constructor(
                 series = buildTrends(slice.entries, slice.segments, selected, today, zone),
                 volumeUnit = unit,
                 patterns = patternsUi(PatternsEngine.compute(slice.entries, today, now, zone)),
+                comparison = comparisonUi(
+                    selected.days?.let {
+                        PeriodComparisonEngine.compare(slice.entries, slice.segments, it, today, zone, unit)
+                    },
+                    unit,
+                ),
             )
         }
+
+    /** Only a Pro user gets the numbers; a free user gets the teaser once there is something to compare. */
+    private fun comparisonUi(comparison: PeriodComparison?, unit: VolumeUnit): ComparisonUi = when (comparison) {
+        null -> ComparisonUi.Hidden
+        PeriodComparison.NotEnoughDays -> ComparisonUi.NotEnough
+        is PeriodComparison.Ready -> if (isPro()) ComparisonUi.Ready(comparison, unit) else ComparisonUi.Teaser
+    }
 
     /** Only a Pro user gets the numbers; a free user gets the teaser, and nothing when there is no pattern yet. */
     private fun patternsUi(patterns: Patterns?): PatternsUi = when {
