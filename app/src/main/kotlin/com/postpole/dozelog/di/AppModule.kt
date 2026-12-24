@@ -32,6 +32,8 @@ import com.postpole.dozelog.billing.BillingGateway
 import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.billing.PlayBillingGateway
 import com.postpole.dozelog.data.AppDatabase
+import com.postpole.dozelog.data.DatabaseHealth
+import com.postpole.dozelog.data.buildAppDatabase
 import com.postpole.dozelog.data.EntryRepository
 import com.postpole.dozelog.data.db.BabyDao
 import com.postpole.dozelog.data.db.BackupDao
@@ -64,7 +66,17 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
-        Room.databaseBuilder(context, AppDatabase::class.java, "dozelog.db").build()
+        buildAppDatabase(context, DB_NAME)
+
+    private const val DB_NAME = "dozelog.db"
+
+    @Provides
+    @Singleton
+    fun provideDatabaseHealth(
+        @ApplicationContext context: Context,
+        db: AppDatabase,
+        telemetry: Telemetry,
+    ): DatabaseHealth = DatabaseHealth(db, context.getDatabasePath(DB_NAME), telemetry)
 
     @Provides
     fun provideBabyDao(db: AppDatabase): BabyDao = db.babyDao()

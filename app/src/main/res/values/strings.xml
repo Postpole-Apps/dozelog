@@ -435,4 +435,17 @@
     <string name="widget_locked_title">Pro</string>
     <string name="widget_locked_body">Unlock the widget with Pro</string>
     <string name="widget_no_baby">Open the app to add a baby</string>
+
+    <string name="recovery_title">Can\'t open your data</string>
+    <string name="recovery_message">Your data is stored on your device. %1$s could not open it.</string>
+    <string name="recovery_try_again">Try again</string>
+    <string name="recovery_restore">Restore from a backup file</string>
+    <string name="recovery_start_fresh">Start fresh</string>
+    <string name="recovery_still_unreadable">The data still could not be opened.</string>
+    <string name="recovery_restore_failed">That backup could not be restored. Nothing was changed.</string>
+    <string name="recovery_start_fresh_failed">Couldn\'t set the file aside. Nothing was changed.</string>
+    <string name="recovery_confirm_title">Start fresh?</string>
+    <string name="recovery_confirm_message">The app will open with an empty log. The file it could not open is kept on this device as dozelog.db.broken. No data is deleted by this step.</string>
+    <string name="recovery_confirm_yes">Yes, start fresh</string>
+    <string name="recovery_confirm_cancel">Cancel</string>
 </resources>
