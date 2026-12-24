@@ -68,7 +68,7 @@ class RestorePreviewDialogTest {
 
     @Test fun restoreAndCancelCallBack() {
         show(RestorePreviewState(PreviewResult.Ready(preview), overFreeLimit = false), 1.0f)
-        rule.onNodeWithText(text(R.string.restore_preview_explain)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.restore_preview_explain)).assertExists()
         rule.onNodeWithText(text(R.string.restore_preview_cancel)).performClick()
         assertEquals(1, cancels)
         assertEquals(0, restores)

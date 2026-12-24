@@ -136,6 +136,13 @@ class RestorePreviewViewModelTest {
         )
     }
 
+    /** The read runs on Dispatchers.IO, so wait until the preview state shows up before asserting on it. */
+    private fun SettingsViewModel.previewAndWait(uri: Uri) {
+        previewRestoreFrom(uri)
+        val end = System.currentTimeMillis() + 10_000
+        while (restorePreview.value == null && System.currentTimeMillis() < end) Thread.sleep(10)
+    }
+
     private fun seedOther(vararg ids: String) = runBlocking {
         ids.forEach { other.db.babyDao().insert(baby(it)) }
     }
@@ -146,7 +153,7 @@ class RestorePreviewViewModelTest {
         val streams = Streams { ByteArrayInputStream(bytes) }
         val vm = viewModel(streams)
 
-        vm.previewRestoreFrom(uri)
+        vm.previewAndWait(uri)
         assertTrue(vm.restorePreview.value?.result is PreviewResult.Ready)
         assertTrue(env.db.backupDao().allBabies().isEmpty())
 
@@ -164,19 +171,21 @@ class RestorePreviewViewModelTest {
         val streams = Streams { ByteArrayInputStream(bytes) }
         val vm = viewModel(streams)
 
-        vm.previewRestoreFrom(uri)
+        vm.previewAndWait(uri)
         vm.confirmRestore()
         vm.confirmRestore() // A second tap does nothing.
 
         assertNull(vm.restorePreview.value)
-        assertEquals(listOf("b1"), env.db.backupDao().allBabies().map { it.id })
+        val end = System.currentTimeMillis() + 10_000
+        while (env.db.backupDao().allBabies().isEmpty() && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertEquals(listOf("b1"),env.db.backupDao().allBabies().map { it.id })
         assertEquals(2, streams.opened) // One preview read, one restore read.
     }
 
     @Test fun rejectedFileOffersNoRestore() = runBlocking {
         val streams = Streams { ByteArrayInputStream("{ nope".toByteArray()) }
         val vm = viewModel(streams)
-        vm.previewRestoreFrom(uri)
+        vm.previewAndWait(uri)
         assertEquals(PreviewResult.Failed(RestoreFailure.INVALID), vm.restorePreview.value?.result)
         vm.confirmRestore()
         assertEquals(1, streams.opened)
@@ -198,7 +207,7 @@ class RestorePreviewViewModelTest {
             }
         }
         val vm = viewModel(streams)
-        vm.previewRestoreFrom(uri)
+        vm.previewAndWait(uri)
         assertEquals(PreviewResult.Failed(RestoreFailure.UNREADABLE), vm.restorePreview.value?.result)
         assertEquals(1, sink.nonFatals.size)
         assertFalse(sink.nonFatals.single().message.orEmpty().contains("Mia"))
@@ -208,7 +217,7 @@ class RestorePreviewViewModelTest {
         seedOther("b1", "b2", "b3")
         val bytes = backupOf(other)
         val vm = viewModel(Streams { ByteArrayInputStream(bytes) })
-        vm.previewRestoreFrom(uri)
+        vm.previewAndWait(uri)
         assertTrue(vm.restorePreview.value!!.overFreeLimit)
     }
 
@@ -216,7 +225,7 @@ class RestorePreviewViewModelTest {
         seedOther("b1", "b2")
         val bytes = backupOf(other)
         val vm = viewModel(Streams { ByteArrayInputStream(bytes) })
-        vm.previewRestoreFrom(uri)
+        vm.previewAndWait(uri)
         assertFalse(vm.restorePreview.value!!.overFreeLimit)
     }
 }
