@@ -27,13 +27,35 @@ import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /** Why a restore changed nothing. */
 enum class RestoreFailure { UNREADABLE, TOO_LARGE, INVALID, WRONG_APP, NEWER_FORMAT, WRITE_FAILED }
+
+/**
+ * What restoring a file would add, from the same parse as the restore. Baby names are for the screen only:
+ * never log or report them. [latestChangeAt] is the newest `updatedAt` in the file (the format has no save date).
+ */
+data class BackupPreview(
+    val babyNames: List<String>,
+    val entries: Int,
+    val growth: Int,
+    val firstEntryDay: LocalDate?,
+    val lastEntryDay: LocalDate?,
+    val latestChangeAt: Long?,
+    val activeBabiesNow: Int,
+    val activeBabiesAfter: Int,
+)
+
+sealed interface PreviewResult {
+    data class Ready(val preview: BackupPreview) : PreviewResult
+    data class Failed(val reason: RestoreFailure) : PreviewResult
+}
 
 sealed interface RestoreResult {
     /** [babies], [entries], [segments] and [growth] count the rows in the file (merged or skipped as older). */
@@ -89,29 +111,9 @@ class BackupRepository @Inject constructor(
      * [onError] (the caller reports them without free text); expected rejections of a bad file are not.
      */
     suspend fun restore(input: InputStream, onError: (Throwable) -> Unit = {}): RestoreResult {
-        // The text is read once (no separate byte array), so a large valid file is not held twice.
-        val text = try {
-            readLimited(input)
-        } catch (e: IOException) {
-            onError(e)
-            return RestoreResult.Failed(RestoreFailure.UNREADABLE)
-        } catch (e: SecurityException) {
-            onError(e)
-            return RestoreResult.Failed(RestoreFailure.UNREADABLE)
-        } catch (e: OutOfMemoryError) {
-            onError(e)
-            return RestoreResult.Failed(RestoreFailure.TOO_LARGE)
-        } ?: return RestoreResult.Failed(RestoreFailure.TOO_LARGE)
-
-        val parsed = try {
-            parse(text)
-        } catch (e: BackupRejected) {
-            return RestoreResult.Failed(e.reason)
-        } catch (_: JSONException) {
-            return RestoreResult.Failed(RestoreFailure.INVALID)
-        } catch (e: OutOfMemoryError) {
-            onError(e)
-            return RestoreResult.Failed(RestoreFailure.TOO_LARGE)
+        val parsed = when (val read = read(input, onError)) {
+            is Read.Bad -> return RestoreResult.Failed(read.reason)
+            is Read.Ok -> read.parsed
         }
 
         try {
@@ -132,6 +134,80 @@ class BackupRepository @Inject constructor(
             onError(e)
         }
         return RestoreResult.Success(parsed.babies.size, parsed.entries.size, parsed.segments.size, parsed.growth.size)
+    }
+
+    /**
+     * Reads and validates [input] exactly as [restore] does, but writes nothing. The result says what a restore
+     * of this file would add. Rows marked deleted are not counted.
+     */
+    suspend fun preview(input: InputStream, onError: (Throwable) -> Unit = {}): PreviewResult {
+        val parsed = when (val read = read(input, onError)) {
+            is Read.Bad -> return PreviewResult.Failed(read.reason)
+            is Read.Ok -> read.parsed
+        }
+        val local = backupDao.allBabies()
+        val localById = local.associateBy { it.id }
+        val after = HashMap(localById)
+        for (row in parsed.babies) {
+            val mine = localById[row.id]
+            if (mine == null || row.updatedAt > mine.updatedAt) after[row.id] = row
+        }
+        val entries = parsed.entries.filter { !it.deleted }
+        val days = entries.map { it.localDay() }
+        val latest = (
+            parsed.babies.map { it.updatedAt } + parsed.entries.map { it.updatedAt } +
+                parsed.segments.map { it.updatedAt } + parsed.growth.map { it.updatedAt }
+            ).maxOrNull()
+        return PreviewResult.Ready(
+            BackupPreview(
+                babyNames = parsed.babies.filter { !it.deleted }.map { it.name },
+                entries = entries.size,
+                growth = parsed.growth.count { !it.deleted },
+                firstEntryDay = days.minOrNull(),
+                lastEntryDay = days.maxOrNull(),
+                latestChangeAt = latest,
+                activeBabiesNow = local.count { !it.archived && !it.deleted },
+                activeBabiesAfter = after.values.count { !it.archived && !it.deleted },
+            ),
+        )
+    }
+
+    private fun LogEntry.localDay(): LocalDate {
+        val offset = ZoneOffset.ofTotalSeconds(zoneOffsetMin.coerceIn(-MAX_OFFSET_MIN, MAX_OFFSET_MIN) * 60)
+        return Instant.ofEpochMilli(startAt).atOffset(offset).toLocalDate()
+    }
+
+    private sealed interface Read {
+        class Ok(val parsed: Parsed) : Read
+        class Bad(val reason: RestoreFailure) : Read
+    }
+
+    /** The one reader behind both [restore] and [preview]: size limit, UTF-8 text, parse and validate. */
+    private fun read(input: InputStream, onError: (Throwable) -> Unit): Read {
+        // The text is read once (no separate byte array), so a large valid file is not held twice.
+        val text = try {
+            readLimited(input)
+        } catch (e: IOException) {
+            onError(e)
+            return Read.Bad(RestoreFailure.UNREADABLE)
+        } catch (e: SecurityException) {
+            onError(e)
+            return Read.Bad(RestoreFailure.UNREADABLE)
+        } catch (e: OutOfMemoryError) {
+            onError(e)
+            return Read.Bad(RestoreFailure.TOO_LARGE)
+        } ?: return Read.Bad(RestoreFailure.TOO_LARGE)
+
+        return try {
+            Read.Ok(parse(text))
+        } catch (e: BackupRejected) {
+            Read.Bad(e.reason)
+        } catch (_: JSONException) {
+            Read.Bad(RestoreFailure.INVALID)
+        } catch (e: OutOfMemoryError) {
+            onError(e)
+            Read.Bad(RestoreFailure.TOO_LARGE)
+        }
     }
 
     private suspend fun merge(b: Parsed) {
@@ -428,6 +504,7 @@ class BackupRepository @Inject constructor(
         const val FORMAT_VERSION = 1
         const val APP_ID = "com.postpole.dozelog"
         const val MAX_BYTES = 20L * 1024 * 1024
+        private const val MAX_OFFSET_MIN = 18 * 60
         const val MIME_TYPE = "application/json"
         private val CURRENCY = Regex("[A-Z]{3}")
     }

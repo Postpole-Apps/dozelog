@@ -387,6 +387,17 @@
     <string name="settings_backup_hint">Save your babies and logs to a file on this device</string>
     <string name="settings_restore_backup">Restore from backup file</string>
     <string name="settings_restore_backup_hint">Merge a backup file into this device</string>
+    <string name="restore_preview_title">Restore this backup?</string>
+    <string name="restore_preview_latest">Latest change in this file: %1$s</string>
+    <string name="restore_preview_babies">Babies: %1$d</string>
+    <string name="restore_preview_entries">Entries: %1$d</string>
+    <string name="restore_preview_growth">Growth measurements: %1$d</string>
+    <string name="restore_preview_range">Entries from %1$s to %2$s</string>
+    <string name="restore_preview_explain">Restoring adds these to what is already on this device. Nothing is deleted.</string>
+    <string name="restore_preview_limit">The free plan includes %1$d active babies. After this restore you would have %2$d. Pro covers any number of active babies.</string>
+    <string name="restore_preview_restore">Restore</string>
+    <string name="restore_preview_cancel">Cancel</string>
+    <string name="restore_preview_ok">OK</string>
     <string name="settings_last_backup">Last backup: %1$s</string>
     <string name="settings_no_backup_yet">No backup yet</string>
     <string name="backup_nudge_body">Your data is stored on your device. Save a backup file so you don\'t lose it.</string>

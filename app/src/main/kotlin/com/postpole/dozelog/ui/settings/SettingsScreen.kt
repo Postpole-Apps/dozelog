@@ -95,7 +95,15 @@ fun SettingsScreen(
         ActivityResultContracts.CreateDocument(BackupRepository.MIME_TYPE),
     ) { uri -> viewModel.backUpTo(uri) }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        viewModel.restoreBackupFrom(uri)
+        viewModel.previewRestoreFrom(uri)
+    }
+    val restorePreview by viewModel.restorePreview.collectAsStateWithLifecycle()
+    restorePreview?.let {
+        RestorePreviewDialog(
+            state = it,
+            onRestore = viewModel::confirmRestore,
+            onCancel = viewModel::cancelRestore,
+        )
     }
     var showInterval by rememberSaveable { mutableStateOf(false) }
     var showTheme by rememberSaveable { mutableStateOf(false) }

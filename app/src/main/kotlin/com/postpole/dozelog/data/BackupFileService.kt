@@ -99,6 +99,32 @@ class BackupFileService @Inject constructor(
         }
     }
 
+    /**
+     * Reads [uri] like [restore] does but writes nothing; a null [uri] is a cancelled picker. Failures are reported
+     * as sanitized non-fatals and come back as a [PreviewResult.Failed].
+     */
+    suspend fun preview(uri: Uri?): PreviewResult? {
+        if (uri == null) return null
+        return withContext(Dispatchers.IO) {
+            try {
+                val input = streams.openInput(uri)
+                if (input == null) {
+                    PreviewResult.Failed(RestoreFailure.UNREADABLE)
+                } else {
+                    input.use { backup.preview(it, onError = ::report) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                report(e)
+                PreviewResult.Failed(RestoreFailure.UNREADABLE)
+            } catch (e: OutOfMemoryError) {
+                report(e)
+                PreviewResult.Failed(RestoreFailure.TOO_LARGE)
+            }
+        }
+    }
+
     /** Remembers when a backup or restore last worked. A failed save of the time never fails the backup itself. */
     private suspend fun recordSuccess() {
         try {
