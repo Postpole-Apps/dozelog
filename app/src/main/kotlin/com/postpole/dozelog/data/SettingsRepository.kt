@@ -13,6 +13,7 @@ import com.postpole.dozelog.domain.units.UnitPrefs
 import com.postpole.dozelog.domain.units.VolumeUnit
 import com.postpole.dozelog.domain.units.WeightUnit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.Currency
 import java.util.Locale
@@ -162,6 +163,17 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setDefaultCurrency(code: String) {
         dataStore.edit { it[DEFAULT_CURRENCY] = code }
+    }
+
+    /** All preferences as they are now, for [restoreSnapshot]. Used by the database recovery screen. */
+    suspend fun snapshot(): Preferences = dataStore.data.first()
+
+    /** Puts every preference back to what [snapshot] returned. */
+    suspend fun restoreSnapshot(snapshot: Preferences) {
+        dataStore.edit {
+            it.clear()
+            it += snapshot
+        }
     }
 
     /**
