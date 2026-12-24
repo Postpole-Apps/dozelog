@@ -4,7 +4,9 @@ import android.app.Activity
 import android.net.Uri
 import com.postpole.dozelog.data.BackupFileService
 import com.postpole.dozelog.data.BackupOutcome
+import com.postpole.dozelog.data.PreviewResult
 import com.postpole.dozelog.data.RestoreResult
+import com.postpole.dozelog.ui.babies.FREE_ACTIVE_BABIES
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.postpole.dozelog.ads.ConsentManager
@@ -36,6 +38,9 @@ object DeleteConfirmation {
     const val WORD = "DELETE"
     fun matches(typed: String) = typed.trim().equals(WORD, ignoreCase = true)
 }
+
+/** The open restore preview. [overFreeLimit]: a non-Pro restore would leave more active babies than the free plan has. */
+data class RestorePreviewState(val result: PreviewResult, val overFreeLimit: Boolean)
 
 /** One-shot results shown as a snackbar. */
 sealed interface SettingsEvent {
@@ -183,11 +188,48 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** Restores from the file the user picked; null is a cancelled picker. A bad or unreadable file changes nothing. */
-    fun restoreBackupFrom(uri: Uri?) {
-        if (uri == null) return
+    private val _restorePreview = MutableStateFlow<RestorePreviewState?>(null)
+
+    /** What the picked backup file holds, shown in a dialog before anything is merged. Null when no dialog is open. */
+    val restorePreview: StateFlow<RestorePreviewState?> = _restorePreview
+
+    private var pendingRestore: Uri? = null
+    private var restoring = false
+
+    /** Reads the file the user picked and opens the preview; null is a cancelled picker. Writes nothing. */
+    fun previewRestoreFrom(uri: Uri?) {
+        if (uri == null || restoring) return
         viewModelScope.launch {
-            backup.restore(uri)?.let { _events.trySend(SettingsEvent.RestoreBackupFinished(it)) }
+            val result = backup.preview(uri) ?: return@launch
+            pendingRestore = uri.takeIf { result is PreviewResult.Ready }
+            _restorePreview.value = RestorePreviewState(
+                result = result,
+                overFreeLimit = result is PreviewResult.Ready && !billing.isPro.value &&
+                    result.preview.activeBabiesAfter > FREE_ACTIVE_BABIES &&
+                    result.preview.activeBabiesAfter > result.preview.activeBabiesNow,
+            )
+        }
+    }
+
+    /** Closes the preview. The database and settings are untouched. */
+    fun cancelRestore() {
+        pendingRestore = null
+        _restorePreview.value = null
+    }
+
+    /** Runs the restore on the previewed file and reports the usual result. A second tap does nothing. */
+    fun confirmRestore() {
+        val uri = pendingRestore ?: return
+        if (restoring) return
+        restoring = true
+        pendingRestore = null
+        _restorePreview.value = null
+        viewModelScope.launch {
+            try {
+                backup.restore(uri)?.let { _events.trySend(SettingsEvent.RestoreBackupFinished(it)) }
+            } finally {
+                restoring = false
+            }
         }
     }
 
