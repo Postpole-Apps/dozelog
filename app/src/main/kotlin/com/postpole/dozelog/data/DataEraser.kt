@@ -1,5 +1,6 @@
 package com.postpole.dozelog.data
 
+import com.postpole.dozelog.autobackup.AutoBackupManager
 import com.postpole.dozelog.reminders.FeedReminderScheduler
 import com.postpole.dozelog.timers.TimerNotifier
 import javax.inject.Inject
@@ -20,10 +21,13 @@ class AppDataEraser @Inject constructor(
     private val deletion: DataDeletionRepository,
     private val notifier: TimerNotifier,
     private val reminders: FeedReminderScheduler,
+    private val autoBackup: AutoBackupManager,
 ) : DataEraser {
     override suspend fun eraseAll() {
         val babyIds = deletion.babyIds()
         deletion.deleteAll()
+        // Stops the weekly job and lets go of the folder. Never throws.
+        autoBackup.disable()
         reminders.cancelAll(babyIds)
         notifier.refresh()
     }

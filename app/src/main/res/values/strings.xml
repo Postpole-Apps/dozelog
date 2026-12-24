@@ -398,6 +398,11 @@
     <string name="restore_preview_restore">Restore</string>
     <string name="restore_preview_cancel">Cancel</string>
     <string name="restore_preview_ok">OK</string>
+    <string name="settings_auto_backup">Automatic backup (Pro)</string>
+    <string name="settings_auto_backup_hint">Once a week, save a copy to a folder you choose. Your data is stored on your device.</string>
+    <string name="settings_auto_backup_last">Last automatic backup: %1$s</string>
+    <string name="settings_auto_backup_attention">Automatic backup needs attention. Choose the folder again.</string>
+    <string name="auto_backup_folder_refused">Couldn\'t use that folder. Please choose another one.</string>
     <string name="settings_last_backup">Last backup: %1$s</string>
     <string name="settings_no_backup_yet">No backup yet</string>
     <string name="backup_nudge_body">Your data is stored on your device. Save a backup file so you don\'t lose it.</string>

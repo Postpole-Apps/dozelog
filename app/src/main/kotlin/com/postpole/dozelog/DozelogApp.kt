@@ -47,6 +47,7 @@ class DozelogApp : Application() {
     @Inject lateinit var timerNotifier: TimerNotifier
     @Inject lateinit var feedReminders: FeedReminderScheduler
     @Inject lateinit var widgetUpdater: WidgetUpdater
+    @Inject lateinit var autoBackup: com.postpole.dozelog.autobackup.AutoBackupManager
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -68,6 +69,8 @@ class DozelogApp : Application() {
             { feedReminders.start(appScope) },
             // Keeps the home-screen widget in step with the data and Pro.
             { widgetUpdater.start(appScope) },
+            // Keeps the weekly automatic backup job in step with Pro and the chosen folder.
+            { autoBackup.start(appScope) },
         )
         appScope.launch { telemetry.runGuarded { sessionTracker.startSession() } }
         telemetry.runGuarded { logLaunch() }
