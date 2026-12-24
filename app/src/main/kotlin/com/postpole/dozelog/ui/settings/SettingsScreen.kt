@@ -50,6 +50,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.BuildConfig
 import com.postpole.dozelog.R
+import com.postpole.dozelog.applock.AppLockViewModel
 import com.postpole.dozelog.data.ThemeMode
 import com.postpole.dozelog.domain.reminder.FeedReminderPolicy
 import com.postpole.dozelog.data.BackupRepository
@@ -72,6 +73,7 @@ fun SettingsScreen(
     onOpenProForPdf: () -> Unit,
     onDataDeleted: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
+    appLock: AppLockViewModel = hiltViewModel(),
 ) {
     val deleteDialogOpen by viewModel.deleteDialogOpen.collectAsStateWithLifecycle()
     val isPro by viewModel.isPro.collectAsStateWithLifecycle()
@@ -125,6 +127,12 @@ fun SettingsScreen(
     var showTheme by rememberSaveable { mutableStateOf(false) }
     var showReport by rememberSaveable { mutableStateOf(false) }
     var showExport by rememberSaveable { mutableStateOf(false) }
+
+    val appLockOn by appLock.enabled.collectAsStateWithLifecycle()
+    val noScreenLock = stringResource(R.string.app_lock_no_screen_lock)
+    LaunchedEffect(appLock) {
+        appLock.events.collect { snackbarHostState.showSnackbar(noScreenLock) }
+    }
 
     val messages = rememberEventMessages()
     LaunchedEffect(viewModel) {
@@ -245,6 +253,19 @@ fun SettingsScreen(
                     modifier = Modifier.clickable { if (isPro) showInterval = true else onOpenPro() },
                 )
             }
+            HorizontalDivider()
+
+            SectionHeader(R.string.settings_section_security)
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_app_lock)) },
+                supportingContent = {
+                    val appName = stringResource(R.string.app_name)
+                    Text(stringResource(R.string.settings_app_lock_hint, appName, stringResource(R.string.widget_app_locked, appName)))
+                },
+                trailingContent = {
+                    Switch(checked = appLockOn, onCheckedChange = appLock::setEnabled)
+                },
+            )
             HorizontalDivider()
 
             SectionHeader(R.string.settings_section_pro)

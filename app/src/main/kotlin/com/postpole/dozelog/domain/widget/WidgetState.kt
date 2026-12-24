@@ -19,6 +19,9 @@ sealed interface WidgetState {
     /** Free users: a "Pro" tile that opens the Pro screen. */
     data object Locked : WidgetState
 
+    /** App lock is on: no baby data. Tapping opens the app, which shows its lock screen. */
+    data object AppLocked : WidgetState
+
     /** Pro, but there is no active baby yet. */
     data object NoBaby : WidgetState
 
@@ -67,7 +70,9 @@ fun buildWidgetState(
     timers: List<TimerSnapshot>,
     now: Instant,
     zone: ZoneId,
+    appLockOn: Boolean = false,
 ): WidgetState {
+    if (appLockOn) return WidgetState.AppLocked
     if (!isPro) return WidgetState.Locked
     if (baby == null) return WidgetState.NoBaby
     val totals = TotalsEngine.dayTotals(entries, segments, now.atZone(zone).toLocalDate(), zone)

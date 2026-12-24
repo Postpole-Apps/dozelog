@@ -71,6 +71,7 @@ class DataDeletionRepositoryTest {
             setUnits(UnitPrefs(VolumeUnit.entries.last(), WeightUnit.LB_OZ, LengthUnit.IN))
             setThemeMode(ThemeMode.DARK)
             recordNotifDenied()
+            setAppLockEnabled(true)
         }
         otherStore.edit {
             it[proKey] = true
@@ -97,6 +98,7 @@ class DataDeletionRepositoryTest {
         assertNull(settings.currentBabyId.first())
         assertFalse(settings.feedReminderEnabled.first())
         assertNull(settings.feedReminderIntervalMin.first())
+        assertFalse(settings.appLockEnabled.first())
         // Kept: the 18+ confirmation, units, theme, the notification prompt count.
         assertTrue(settings.adultConfirmed.first())
         assertEquals(VolumeUnit.entries.last(), settings.volumeUnit.first())

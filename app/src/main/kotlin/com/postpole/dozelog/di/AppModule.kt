@@ -100,6 +100,11 @@ object AppModule {
     fun provideDataEraser(impl: com.postpole.dozelog.data.AppDataEraser): com.postpole.dozelog.data.DataEraser = impl
 
     @Provides
+    fun provideAppAuthenticator(
+        impl: com.postpole.dozelog.applock.BiometricAuthenticator,
+    ): com.postpole.dozelog.applock.AppAuthenticator = impl
+
+    @Provides
     fun provideWipeDao(db: AppDatabase): WipeDao = db.wipeDao()
 
     @Provides
