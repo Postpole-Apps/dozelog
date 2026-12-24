@@ -97,6 +97,22 @@ fun SettingsScreen(
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         viewModel.previewRestoreFrom(uri)
     }
+    val autoBackupOn by viewModel.autoBackupOn.collectAsStateWithLifecycle()
+    val autoBackupAttention by viewModel.autoBackupNeedsAttention.collectAsStateWithLifecycle()
+    // The system folder picker (Storage Access Framework): no storage permission. Cancelled gives null.
+    val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        viewModel.onAutoBackupFolderPicked(uri)
+    }
+    fun chooseAutoBackupFolder() {
+        when (viewModel.onAutoBackupTapped()) {
+            AutoBackupTap.PRO_CARD -> onOpenPro()
+            AutoBackupTap.CHOOSE_FOLDER -> try {
+                folderLauncher.launch(null)
+            } catch (_: ActivityNotFoundException) {
+                viewModel.onPickerUnavailable()
+            }
+        }
+    }
     val restorePreview by viewModel.restorePreview.collectAsStateWithLifecycle()
     restorePreview?.let {
         RestorePreviewDialog(
@@ -287,6 +303,35 @@ fun SettingsScreen(
                         viewModel.onPickerUnavailable()
                     }
                 },
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_auto_backup)) },
+                supportingContent = {
+                    Column {
+                        Text(stringResource(R.string.settings_auto_backup_hint))
+                        when {
+                            autoBackupAttention && isPro -> Text(
+                                stringResource(R.string.settings_auto_backup_attention),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            autoBackupOn && isPro -> lastBackupAt?.let {
+                                Text(
+                                    stringResource(
+                                        R.string.settings_auto_backup_last,
+                                        java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(it)),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                },
+                trailingContent = {
+                    Switch(
+                        checked = autoBackupOn && isPro,
+                        onCheckedChange = { on -> if (on) chooseAutoBackupFolder() else viewModel.turnOffAutoBackup() },
+                    )
+                },
+                modifier = Modifier.clickable { chooseAutoBackupFolder() },
             )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_restore_backup)) },
@@ -495,8 +540,10 @@ private fun rememberEventMessages(): (SettingsEvent) -> String {
     val newer = stringResource(R.string.restore_backup_newer)
     val writeFailed = stringResource(R.string.restore_backup_write_failed)
     val deleteFailed = stringResource(R.string.delete_all_failed)
+    val folderRefused = stringResource(R.string.auto_backup_folder_refused)
     return { event ->
         when (event) {
+            SettingsEvent.AutoBackupFolderRefused -> folderRefused
             SettingsEvent.DataDeleted -> ""
             SettingsEvent.DataDeleteFailed -> deleteFailed
             SettingsEvent.BackupDone -> backupDone

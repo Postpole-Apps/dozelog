@@ -91,6 +91,32 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[LAST_BACKUP_AT] = nowMs }
     }
 
+    /** The folder (a tree Uri string) for the weekly automatic backup, or null while it is off. Not in the backup file. */
+    val autoBackupFolder: Flow<String?> = dataStore.data.map { it[AUTO_BACKUP_FOLDER] }
+
+    /** True after an automatic backup failed, until it works again or the folder is chosen again. */
+    val autoBackupNeedsAttention: Flow<Boolean> = dataStore.data.map { it[AUTO_BACKUP_ATTENTION] ?: false }
+
+    /** Turns the automatic backup on for [folder] and clears any earlier failure. */
+    suspend fun setAutoBackupFolder(folder: String) {
+        dataStore.edit {
+            it[AUTO_BACKUP_FOLDER] = folder
+            it.remove(AUTO_BACKUP_ATTENTION)
+        }
+    }
+
+    suspend fun setAutoBackupNeedsAttention(value: Boolean) {
+        dataStore.edit { if (value) it[AUTO_BACKUP_ATTENTION] = true else it.remove(AUTO_BACKUP_ATTENTION) }
+    }
+
+    /** Turns the automatic backup off. Keeps the last backup time. */
+    suspend fun clearAutoBackup() {
+        dataStore.edit {
+            it.remove(AUTO_BACKUP_FOLDER)
+            it.remove(AUTO_BACKUP_ATTENTION)
+        }
+    }
+
     /** Epoch ms when the "save a backup" card was dismissed, or null if it never was. Not in the backup file. */
     val backupNudgeDismissedAt: Flow<Long?> = dataStore.data.map { it[BACKUP_NUDGE_DISMISSED_AT] }
 
@@ -207,7 +233,9 @@ class SettingsRepository @Inject constructor(
         val FEED_REMINDER_INTERVAL_MIN = intPreferencesKey("feed_reminder_interval_min")
         val NOTIF_DENIED_DISMISSED_AT = longPreferencesKey("notif_denied_dismissed_at")
         val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
-        val BACKUP_NUDGE_DISMISSED_AT = longPreferencesKey("backup_nudge_dismissed_at")
+        val AUTO_BACKUP_FOLDER = stringPreferencesKey("auto_backup_folder")
+        val AUTO_BACKUP_ATTENTION = booleanPreferencesKey("auto_backup_attention")
+        val BACKUP_NUDGE_DISMISSED_AT =longPreferencesKey("backup_nudge_dismissed_at")
         val CHECKLIST_STARTED_AT = longPreferencesKey("checklist_started_at")
         val CHECKLIST_DONE = stringSetPreferencesKey("checklist_done")
         val CHECKLIST_HIDDEN = booleanPreferencesKey("checklist_hidden")

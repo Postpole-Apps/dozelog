@@ -233,6 +233,24 @@ object AppModule {
     ): com.postpole.dozelog.report.ReportGenerator = service
 
     @Provides
+    fun provideBackupFolder(impl: com.postpole.dozelog.autobackup.SafBackupFolder): com.postpole.dozelog.autobackup.BackupFolder = impl
+
+    @Provides
+    fun provideBackupExporter(
+        impl: com.postpole.dozelog.autobackup.RepositoryBackupExporter,
+    ): com.postpole.dozelog.autobackup.BackupExporter = impl
+
+    @Provides
+    fun provideAutoBackupScheduler(
+        impl: com.postpole.dozelog.autobackup.WorkManagerAutoBackupScheduler,
+    ): com.postpole.dozelog.autobackup.AutoBackupScheduler = impl
+
+    @Provides
+    fun provideFolderPermissions(
+        impl: com.postpole.dozelog.autobackup.ContentResolverFolderPermissions,
+    ): com.postpole.dozelog.autobackup.FolderPermissions = impl
+
+    @Provides
     fun provideBackupStreams(
         streams: com.postpole.dozelog.data.ContentResolverBackupStreams,
     ): com.postpole.dozelog.data.BackupStreams = streams

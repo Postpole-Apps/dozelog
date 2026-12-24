@@ -2,6 +2,7 @@ package com.postpole.dozelog.ui.settings
 
 import android.app.Activity
 import android.net.Uri
+import com.postpole.dozelog.autobackup.AutoBackupManager
 import com.postpole.dozelog.data.BackupFileService
 import com.postpole.dozelog.data.BackupOutcome
 import com.postpole.dozelog.data.PreviewResult
@@ -26,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -42,6 +44,9 @@ object DeleteConfirmation {
 /** The open restore preview. [overFreeLimit]: a non-Pro restore would leave more active babies than the free plan has. */
 data class RestorePreviewState(val result: PreviewResult, val overFreeLimit: Boolean)
 
+/** What a tap on "Automatic backup (Pro)" does. */
+enum class AutoBackupTap { PRO_CARD, CHOOSE_FOLDER }
+
 /** One-shot results shown as a snackbar. */
 sealed interface SettingsEvent {
     data object RestoreChecked : SettingsEvent
@@ -50,6 +55,7 @@ sealed interface SettingsEvent {
     data object BackupDone : SettingsEvent
     data object BackupFailed : SettingsEvent
     data object BackupNoPicker : SettingsEvent
+    data object AutoBackupFolderRefused : SettingsEvent
     data object DataDeleted : SettingsEvent
     data object DataDeleteFailed : SettingsEvent
     data class RestoreBackupFinished(val result: RestoreResult) : SettingsEvent
@@ -63,6 +69,7 @@ class SettingsViewModel @Inject constructor(
     private val consent: ConsentManager,
     private val telemetry: Telemetry,
     private val eraser: DataEraser,
+    private val autoBackup: AutoBackupManager,
 ) : ViewModel() {
     private val _deleteDialog = MutableStateFlow(false)
 
@@ -129,6 +136,31 @@ class SettingsViewModel @Inject constructor(
     /** Epoch ms of the last successful backup or restore, or null if there never was one. */
     val lastBackupAt: StateFlow<Long?> = settings.lastBackupAt
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** True while the weekly automatic backup has a folder. */
+    val autoBackupOn: StateFlow<Boolean> = settings.autoBackupFolder.map { it != null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** True after an automatic backup failed: Settings asks the person to choose the folder again. */
+    val autoBackupNeedsAttention: StateFlow<Boolean> = settings.autoBackupNeedsAttention
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** Free users get the Pro card; Pro users get the system folder picker. */
+    fun onAutoBackupTapped(): AutoBackupTap =
+        if (billing.isPro.value) AutoBackupTap.CHOOSE_FOLDER else AutoBackupTap.PRO_CARD
+
+    /** The folder the user picked; null is a cancelled picker. Ignored without Pro. Never throws. */
+    fun onAutoBackupFolderPicked(uri: Uri?) {
+        if (uri == null || !billing.isPro.value) return
+        viewModelScope.launch {
+            if (!autoBackup.enable(uri)) _events.trySend(SettingsEvent.AutoBackupFolderRefused)
+        }
+    }
+
+    /** Cancels the job and releases the folder permission. */
+    fun turnOffAutoBackup() {
+        viewModelScope.launch { autoBackup.disable() }
+    }
 
     val feedReminderEnabled: StateFlow<Boolean> = settings.feedReminderEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)

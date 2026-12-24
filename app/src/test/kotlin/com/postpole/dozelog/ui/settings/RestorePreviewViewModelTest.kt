@@ -126,13 +126,18 @@ class RestorePreviewViewModelTest {
         val telemetry = GuardedTelemetry(sink, debug = false)
         val settings = SettingsRepository(env.settingsStore)
         val store = PreferenceDataStoreFactory.create(scope = scope) { File(tmp.root, "billing.preferences_pb") }
+        val billing = BillingRepository(Gateway, store, scope, log = {})
         return SettingsViewModel(
             BackupFileService(repo(env), streams, telemetry, settings, env.clock),
-            BillingRepository(Gateway, store, scope, log = {}),
+            billing,
             settings,
             ConsentManager(NoConsent, NoSdk, Config, telemetry),
             telemetry,
             DataEraser { },
+            com.postpole.dozelog.autobackup.AutoBackupManager(
+                settings, billing, com.postpole.dozelog.autobackup.FakeScheduler(),
+                com.postpole.dozelog.autobackup.FakePermissions(), telemetry,
+            ),
         )
     }
 
