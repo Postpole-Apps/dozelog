@@ -69,6 +69,47 @@ class EntryRepository @Inject constructor(
         }
     }
 
+    /**
+     * Updates the entry and makes [segmentRows] its live segments, in one transaction. Live segments that are
+     * not in [segmentRows] are soft-deleted (so none is orphaned); a row that already exists, deleted or not,
+     * is updated and revived, otherwise it is inserted. Used by edits and by their Undo.
+     */
+    suspend fun updateReplacingSegments(entry: LogEntry, segmentRows: List<BreastSegment>) {
+        val device = deviceIds.get()
+        transactor.inTransaction {
+            val previous = entries.getById(entry.id) ?: throw NoSuchElementException("Entry not found")
+            val now = clock.millis()
+            entries.update(
+                entry.copy(
+                    createdAt = previous.createdAt,
+                    updatedAt = nextUpdatedAt(now, previous.updatedAt),
+                    deviceId = device,
+                    deleted = previous.deleted,
+                ),
+            )
+            val keep = segmentRows.mapTo(HashSet()) { it.id }
+            segments.forEntry(entry.id).filter { it.id !in keep }.forEach { stale ->
+                segments.update(stale.copy(updatedAt = nextUpdatedAt(now, stale.updatedAt), deviceId = device, deleted = true))
+            }
+            segmentRows.forEach { segment ->
+                val old = segments.getById(segment.id)
+                if (old == null) {
+                    segments.insert(segment.copy(entryId = entry.id, updatedAt = now, deviceId = device, deleted = false))
+                } else {
+                    segments.update(
+                        segment.copy(
+                            entryId = old.entryId,
+                            createdAt = old.createdAt,
+                            updatedAt = nextUpdatedAt(now, old.updatedAt),
+                            deviceId = device,
+                            deleted = false,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     /** Soft-deletes the entry and its segments with one shared `updatedAt`. */
     suspend fun softDelete(id: String) {
         val device = deviceIds.get()

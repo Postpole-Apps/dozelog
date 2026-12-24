@@ -14,6 +14,12 @@ import com.postpole.dozelog.data.db.DiaperKind
 import com.postpole.dozelog.data.db.EntryType
 import com.postpole.dozelog.data.db.GrowthEntry
 import com.postpole.dozelog.data.db.LogEntry
+import com.postpole.dozelog.data.db.PumpMode
+import com.postpole.dozelog.data.db.Side
+import com.postpole.dozelog.data.db.SleepPlace
+import com.postpole.dozelog.data.id.newId
+import com.postpole.dozelog.domain.history.EntryEditError
+import com.postpole.dozelog.domain.history.EntryEditValidation
 import com.postpole.dozelog.domain.history.HistoryFilter
 import com.postpole.dozelog.domain.history.filterHistory
 import com.postpole.dozelog.domain.history.isSearching
@@ -100,6 +106,9 @@ sealed interface HistoryEvent {
 
     /** "Log again" wrote a copy: the UI shows "<type> saved" with Undo, as Today does. */
     data class LoggedAgain(val id: String, val type: EntryType) : HistoryEvent
+
+    /** A finished sleep, breast or pump entry was edited: the UI shows "Saved" with Undo. Holds the previous rows. */
+    data class Edited(val entry: LogEntry, val segments: List<BreastSegment>) : HistoryEvent
 
     data object UpdateFailed : HistoryEvent
 }
@@ -248,6 +257,125 @@ class HistoryViewModel(
             ),
         )
         launchWrite { entries.update(updated) }
+    }
+
+    /**
+     * Edits a finished sleep. [endTime] is a clock time: the first such time at or after the (new) start, so a sleep
+     * over midnight ends the next day. Returns why it was not saved, or null when the write was started.
+     */
+    fun editSleep(item: HistoryItem.Log, start: StartTime, endTime: LocalTime, place: SleepPlace?, note: String?): EntryEditError? =
+        editTimed(item, start, endTime, null, null) {
+            it.copy(sleepPlace = place, note = note?.trim()?.takeIf { n -> n.isNotEmpty() })
+        }
+
+    fun editPump(
+        item: HistoryItem.Log,
+        start: StartTime,
+        endTime: LocalTime,
+        leftMl: Double?,
+        rightMl: Double?,
+        mode: PumpMode?,
+        note: String?,
+    ): EntryEditError? = editTimed(item, start, endTime, leftMl, rightMl) {
+        it.copy(
+            pumpLeftMl = leftMl, pumpRightMl = rightMl, pumpMode = mode,
+            note = note?.trim()?.takeIf { n -> n.isNotEmpty() },
+        )
+    }
+
+    private fun editTimed(
+        item: HistoryItem.Log,
+        start: StartTime,
+        endTime: LocalTime,
+        leftMl: Double?,
+        rightMl: Double?,
+        fill: (LogEntry) -> LogEntry,
+    ): EntryEditError? {
+        val entry = item.entry
+        val oldEnd = entry.endAt ?: return null
+        val newStart = resolveEditedStart(entry.startAt, start)
+        val newEnd = resolveEditedEnd(oldEnd, newStart, endTime)
+        EntryEditValidation.validate(newStart, newEnd, clock.millis(), leftMl, rightMl)?.let { return it }
+        val moved = newStart != entry.startAt || newEnd != oldEnd
+        val updated = fill(
+            entry.copy(
+                startAt = newStart,
+                endAt = newEnd,
+                zoneOffsetMin = if (newStart == entry.startAt) entry.zoneOffsetMin else offsetMinutes(newStart),
+                // The edited times are the truth: an old pause no longer applies to them.
+                pausedMs = if (moved) 0L else entry.pausedMs,
+            ),
+        )
+        launchEdit(item, updated, item.segments)
+        return null
+    }
+
+    /**
+     * Edits a finished breastfeed: the segments become one left and one right segment of the given lengths, one
+     * after the other from the start. The old segments are soft-deleted in the same transaction.
+     */
+    fun editBreast(item: HistoryItem.Log, start: StartTime, leftMs: Long, rightMs: Long): EntryEditError? {
+        val entry = item.entry
+        if (entry.endAt == null) return null
+        val left = leftMs.coerceAtLeast(0L)
+        val right = rightMs.coerceAtLeast(0L)
+        val newStart = resolveEditedStart(entry.startAt, start)
+        val newEnd = newStart + left + right
+        EntryEditValidation.validate(newStart, newEnd, clock.millis())?.let { return it }
+        val now = clock.millis()
+        fun segment(side: Side, from: Long, to: Long) = BreastSegment(
+            id = newId(clock, random), entryId = entry.id, side = side, startAt = from, endAt = to,
+            createdAt = now, updatedAt = now, deviceId = "",
+        )
+        val rows = buildList {
+            if (left > 0) add(segment(Side.LEFT, newStart, newStart + left))
+            if (right > 0) add(segment(Side.RIGHT, newStart + left, newEnd))
+        }
+        val updated = entry.copy(
+            startAt = newStart,
+            endAt = newEnd,
+            zoneOffsetMin = if (newStart == entry.startAt) entry.zoneOffsetMin else offsetMinutes(newStart),
+            pausedMs = 0L,
+        )
+        launchEdit(item, updated, rows)
+        return null
+    }
+
+    private fun launchEdit(item: HistoryItem.Log, updated: LogEntry, segments: List<BreastSegment>) {
+        viewModelScope.launch {
+            try {
+                entries.updateReplacingSegments(updated, segments)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                telemetry.recordNonFatal(e)
+                _events.send(HistoryEvent.UpdateFailed)
+                return@launch
+            }
+            _events.send(HistoryEvent.Edited(item.entry, item.segments))
+        }
+    }
+
+    /** Restores the row and segments an edit replaced. */
+    fun undo(edited: HistoryEvent.Edited) {
+        viewModelScope.launch {
+            try {
+                entries.updateReplacingSegments(edited.entry, edited.segments)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                telemetry.recordNonFatal(e)
+            }
+        }
+    }
+
+    /** An untouched end minute keeps the exact stored end; otherwise the first [endTime] at or after [newStart]. */
+    private fun resolveEditedEnd(oldEnd: Long, newStart: Long, endTime: LocalTime): Long {
+        val old = Instant.ofEpochMilli(oldEnd).atZone(zone)
+        if (old.toLocalTime().withSecond(0).withNano(0) == endTime) return oldEnd
+        val day = Instant.ofEpochMilli(newStart).atZone(zone).toLocalDate()
+        val same = day.atTime(endTime).atZone(zone).toInstant().toEpochMilli()
+        return if (same >= newStart) same else day.plusDays(1).atTime(endTime).atZone(zone).toInstant().toEpochMilli()
     }
 
     /** [date] is the measurement day: unchanged keeps the stored time, today is stamped now, earlier at noon. */
