@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Replace privacy_policy_url and support_email before release. -->
+<!-- Privacy policy page and support address, used by Settings and Play Console. -->
 <resources>
-    <string name="privacy_policy_url" translatable="false">https://example.com/privacy</string>
-    <string name="support_email" translatable="false">support@example.com</string>
+    <string name="privacy_policy_url" translatable="false">https://pocket-ledger-postpole.web.app/dozelog/privacy</string>
+    <string name="support_email" translatable="false">admin@postpole.com</string>
 </resources>

@@ -109,7 +109,7 @@ If Play Console shows the Health apps declaration, complete it truthfully: the a
 
 ## Before release
 
-- [ ] In `app/src/main/res/values/app_config.xml`, replace `privacy_policy_url` (now `https://example.com/privacy`) with the real privacy policy URL, and `support_email` (now `support@example.com`) with the real support address. Use the same two values in Play Console. The policy text must match this file.
+- [x] `app/src/main/res/values/app_config.xml` has `privacy_policy_url` = `https://pocket-ledger-postpole.web.app/dozelog/privacy` and `support_email` = `admin@postpole.com`. Use the same two values in Play Console. The policy text (`docs/store/privacy/index.html`, uploaded by the maintainer to `/dozelog/privacy/index.html` on Firebase Hosting) must match this file.
 - [ ] Add `app/google-services.json` from the Firebase project (it is git-ignored). With the file present, the google-services and Crashlytics plugins apply, GA4 and Crashlytics start sending, and the release build uploads the R8 mapping file and native symbols (`mappingFileUploadEnabled`, `nativeSymbolUploadEnabled`). Without the file the app builds but telemetry is a no-op.
 - [ ] Upload mapping files. Crashlytics gets them from the release build when `google-services.json` is present. Also upload `app/build/outputs/mapping/release/mapping.txt` and the native debug symbols to the matching version in Play Console (App bundle explorer) so Play crash reports are readable. Do this for every release.
 - [ ] Set the real AdMob app id (`-PadmobAppId=...`) and ad unit ids (`-PadUnitBannerHistory`, `-PadUnitBannerTrends`, `-PadUnitBannerGrowth`, `-PadUnitInterstitialExport`). Release builds fall back to Google's test ids if they are not set.
