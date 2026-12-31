@@ -2,7 +2,8 @@ package com.postpole.dozelog
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -10,13 +11,20 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.ads.ConsentManager
+import com.postpole.dozelog.applock.AppLockViewModel
+import com.postpole.dozelog.applock.AppLockWindow
+import com.postpole.dozelog.applock.BiometricAuthenticator
+import com.postpole.dozelog.applock.LockGate
+import com.postpole.dozelog.ui.applock.AppLockScreen
 import com.postpole.dozelog.data.DatabaseState
 import com.postpole.dozelog.data.ThemeMode
 import com.postpole.dozelog.ui.recovery.RecoveryHost
@@ -32,11 +40,13 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val viewModel: MainViewModel by viewModels()
+    private val lockViewModel: AppLockViewModel by viewModels()
 
     @Inject lateinit var telemetry: Telemetry
     @Inject lateinit var consent: ConsentManager
+    @Inject lateinit var authenticator: BiometricAuthenticator
 
     private lateinit var update: InAppUpdate
 
@@ -47,6 +57,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) timerRoute.value = timerRouteFrom(intent)
+        // Secure from the very first frame; the effect in setContent relaxes it once the setting says the lock is off.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        authenticator.attach(this)
         update = InAppUpdate(this, onError = telemetry::recordNonFatal)
         if (savedInstanceState == null) update.check()
         setContent {
@@ -62,14 +75,24 @@ class MainActivity : ComponentActivity() {
                 // Blank for the instant it takes to read the two setup flags.
                 val start by viewModel.startRoute.collectAsStateWithLifecycle()
                 val dbState by viewModel.databaseState.collectAsStateWithLifecycle()
-                if (dbState == DatabaseState.UNREADABLE) RecoveryHost()
-                start?.takeIf { dbState == DatabaseState.HEALTHY }?.let {
-                    AppNavHost(
-                        startDestination = it,
-                        onScreen = viewModel::onScreen,
-                        openRoute = timerRoute.value,
-                        onRouteOpened = { timerRoute.value = null },
-                    )
+                val gate by lockViewModel.gate.collectAsStateWithLifecycle()
+                val lockEnabled by lockViewModel.lockEnabled.collectAsStateWithLifecycle()
+                // A blank recents thumbnail for as long as the lock is on (not only while locked).
+                SideEffect { AppLockWindow.apply(this@MainActivity, lockEnabled, gate) }
+                when (gate) {
+                    LockGate.LOADING -> Unit
+                    LockGate.LOCKED -> AppLockScreen(onUnlock = lockViewModel::unlock)
+                    LockGate.OPEN -> {
+                        if (dbState == DatabaseState.UNREADABLE) RecoveryHost()
+                        start?.takeIf { dbState == DatabaseState.HEALTHY }?.let {
+                            AppNavHost(
+                                startDestination = it,
+                                onScreen = viewModel::onScreen,
+                                openRoute = timerRoute.value,
+                                onRouteOpened = { timerRoute.value = null },
+                            )
+                        }
+                    }
                 }
                 if (updateReady && !dismissed) {
                     AlertDialog(
@@ -103,6 +126,16 @@ class MainActivity : ComponentActivity() {
         return Routes.timer(kind, babyId)
     }
 
+    override fun onStart() {
+        super.onStart()
+        lockViewModel.onForegrounded(SystemClock.elapsedRealtime())
+    }
+
+    override fun onStop() {
+        lockViewModel.onBackgrounded(SystemClock.elapsedRealtime())
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         // UMP consent runs on the first resume of each process; the SDK starts only after canRequestAds().
@@ -110,6 +143,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        authenticator.detach(this)
         update.release()
         super.onDestroy()
     }

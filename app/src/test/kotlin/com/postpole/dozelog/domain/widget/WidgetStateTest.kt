@@ -27,7 +27,22 @@ class WidgetStateTest {
         entries: List<com.postpole.dozelog.data.db.LogEntry> = emptyList(),
         timers: List<TimerSnapshot> = emptyList(),
         hasBaby: Boolean = true,
-    ) = buildWidgetState(isPro, if (hasBaby) baby else null, entries, emptyList(), timers, now, zone)
+        appLockOn: Boolean = false,
+    ) = buildWidgetState(isPro, if (hasBaby) baby else null, entries, emptyList(), timers, now, zone, appLockOn)
+
+    @Test
+    fun appLockOnGivesTheLockedStateWithNoBabyData() {
+        val feed = logEntry("f1", type = EntryType.BOTTLE, startAt = T0)
+        assertEquals(WidgetState.AppLocked, build(entries = listOf(feed), appLockOn = true))
+        assertEquals(WidgetState.AppLocked, build(hasBaby = false, appLockOn = true))
+    }
+
+    @Test
+    fun appLockOffLeavesTheStatesUnchanged() {
+        assertTrue(build(appLockOn = false) is WidgetState.Data)
+        assertEquals(WidgetState.NoBaby, build(hasBaby = false, appLockOn = false))
+        assertEquals(WidgetState.Locked, build(isPro = false, appLockOn = false))
+    }
 
     @Test
     fun freeUsersGetTheLockedStateEvenWithData() {

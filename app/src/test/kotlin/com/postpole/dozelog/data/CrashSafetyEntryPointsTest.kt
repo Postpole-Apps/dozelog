@@ -224,7 +224,7 @@ class CrashSafetyEntryPointsTest {
     // --- widget: WidgetUpdater ---
 
     private fun updater(currentBaby: CurrentBabySource) = WidgetUpdater(
-        app, billing(), currentBaby, env.entries, env.timers, telemetry, env.clock, zone,
+        app, billing(), currentBaby, env.entries, env.timers, telemetry, env.clock, zone, settings,
     )
 
     @Test

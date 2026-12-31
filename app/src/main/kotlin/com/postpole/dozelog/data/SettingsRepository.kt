@@ -124,6 +124,13 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[BACKUP_NUDGE_DISMISSED_AT] = nowMs }
     }
 
+    /** The optional app lock. Off by default. Not in the backup file; "Delete all data" turns it off. */
+    val appLockEnabled: Flow<Boolean> = dataStore.data.map { it[APP_LOCK_ENABLED] ?: false }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        dataStore.edit { if (enabled) it[APP_LOCK_ENABLED] = true else it.remove(APP_LOCK_ENABLED) }
+    }
+
     /** The optional feed reminder. Off by default. */
     val feedReminderEnabled: Flow<Boolean> = dataStore.data.map { it[FEED_REMINDER_ENABLED] ?: false }
 
@@ -204,7 +211,7 @@ class SettingsRepository @Inject constructor(
 
     /**
      * Forgets what belongs to the baby data: the current baby, the setup flag (so the app opens on Setup) and the
-     * feed reminder choices. Units, theme, currency, the 18+ confirmation and the notification prompt count stay.
+     * feed reminder choices and the app lock. Units, theme, currency, the 18+ confirmation and the notification prompt count stay.
      */
     suspend fun clearBabyData() {
         dataStore.edit {
@@ -215,6 +222,7 @@ class SettingsRepository @Inject constructor(
             it.remove(CHECKLIST_STARTED_AT)
             it.remove(CHECKLIST_DONE)
             it.remove(CHECKLIST_HIDDEN)
+            it.remove(APP_LOCK_ENABLED)
         }
     }
 
@@ -239,5 +247,6 @@ class SettingsRepository @Inject constructor(
         val CHECKLIST_STARTED_AT = longPreferencesKey("checklist_started_at")
         val CHECKLIST_DONE = stringSetPreferencesKey("checklist_done")
         val CHECKLIST_HIDDEN = booleanPreferencesKey("checklist_hidden")
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
     }
 }

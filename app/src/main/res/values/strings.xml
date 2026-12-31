@@ -123,6 +123,12 @@
     <string name="pro_card_trends_title">See 30 days, 90 days and All time</string>
     <string name="pro_card_trends_body">You have 7 days of entries. Pro unlocks the longer ranges and the PDF report. One-time purchase.</string>
     <string name="pro_prompt_trends_preview_label">30 days · Pro</string>
+    <string name="settings_section_security">Security</string>
+    <string name="settings_app_lock">App lock</string>
+    <string name="settings_app_lock_hint">Ask for your phone\'s screen lock or fingerprint when you open %1$s. Timer notifications and Quick Settings tiles keep working. While this is on, the home-screen widget shows \"%2$s\" instead of totals.</string>
+    <string name="app_lock_no_screen_lock">Set a screen lock in your phone settings first.</string>
+    <string name="app_lock_prompt_title">Unlock %1$s</string>
+    <string name="app_lock_unlock">Unlock</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_section_pro">Pro</string>
     <string name="settings_section_about">About</string>
@@ -463,6 +469,7 @@
     <string name="widget_timer_running">Timer running</string>
     <string name="widget_locked_title">Pro</string>
     <string name="widget_locked_body">Unlock the widget with Pro</string>
+    <string name="widget_app_locked">Locked. Open %1$s.</string>
     <string name="widget_no_baby">Open the app to add a baby</string>
 
     <string name="recovery_title">Can\'t open your data</string>

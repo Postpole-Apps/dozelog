@@ -202,6 +202,7 @@ dependencies {
     implementation(libs.play.app.update)
     implementation(libs.play.services.ads)
     implementation(libs.ump)
+    implementation(libs.biometric)
     implementation(libs.firebase.config)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

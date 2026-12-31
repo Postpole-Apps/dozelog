@@ -13,6 +13,7 @@ import com.postpole.dozelog.R
 import com.postpole.dozelog.billing.BillingRepository
 import com.postpole.dozelog.data.CurrentBabySource
 import com.postpole.dozelog.data.EntryRepository
+import com.postpole.dozelog.data.SettingsRepository
 import com.postpole.dozelog.data.TimerRepository
 import com.postpole.dozelog.domain.format.formatDuration
 import com.postpole.dozelog.domain.totals.TotalsEngine
@@ -60,6 +61,7 @@ class WidgetUpdater @Inject constructor(
     private val telemetry: Telemetry,
     private val clock: Clock,
     private val zone: ZoneId,
+    private val settings: SettingsRepository,
 ) {
     /** Re-renders on every data change. Call once from the Application. */
     fun start(scope: CoroutineScope) {
@@ -89,10 +91,14 @@ class WidgetUpdater @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun rawStateFlow(): Flow<WidgetState> =
-        combine(billing.isPro, currentBaby.selection) { pro, selection -> pro to selection.current }
-            .flatMapLatest { (pro, baby) ->
-                if (!pro || baby == null) {
-                    flowOf(buildWidgetState(pro, baby, emptyList(), emptyList(), emptyList(), clock.instant(), zone))
+        combine(billing.isPro, currentBaby.selection, settings.appLockEnabled) { pro, selection, lock ->
+            Triple(pro, selection.current, lock)
+        }
+            .flatMapLatest { (pro, baby, lock) ->
+                if (lock || !pro || baby == null) {
+                    flowOf(
+                        buildWidgetState(pro, baby, emptyList(), emptyList(), emptyList(), clock.instant(), zone, appLockOn = lock),
+                    )
                 } else {
                     val day = clock.instant().atZone(zone).toLocalDate()
                     val from = day.minusDays(HISTORY_DAYS).atStartOfDay(zone).toInstant()
@@ -127,8 +133,16 @@ class WidgetUpdater @Inject constructor(
 internal fun remoteViews(context: Context, state: WidgetState): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.widget_dozelog)
     val locked = state is WidgetState.Locked
+    val appLocked = state is WidgetState.AppLocked
     val data = state as? WidgetState.Data
     views.setViewVisibility(R.id.widget_locked, if (locked) View.VISIBLE else View.GONE)
+    views.setViewVisibility(R.id.widget_app_locked, if (appLocked) View.VISIBLE else View.GONE)
+    if (appLocked) {
+        views.setTextViewText(
+            R.id.widget_app_locked,
+            context.getString(R.string.widget_app_locked, context.getString(R.string.app_name)),
+        )
+    }
     views.setViewVisibility(R.id.widget_empty, if (state is WidgetState.NoBaby) View.VISIBLE else View.GONE)
     views.setViewVisibility(R.id.widget_data, if (data != null) View.VISIBLE else View.GONE)
     if (data != null) {

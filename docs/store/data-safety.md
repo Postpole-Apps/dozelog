@@ -14,6 +14,7 @@ Wording rule for every store text: the only customer-facing data message is that
   - `AdRequestFactoryTest`: ad requests carry no content URL, keywords, custom targeting or app data.
   - `ManifestFlagsTest`: the analytics flags below stay set, and AD_ID stays declared.
   - `DeviceIdProvider` makes a random per-install id for database rows. It is stored only on the device and never goes to analytics.
+- Optional app lock (Settings, off by default): the system `BiometricPrompt` with the device screen lock or biometrics. The app never sees or stores a fingerprint, face, PIN or password; it only learns that the system said yes. The on/off setting is in DataStore on the device, is not in the backup file and is cleared by "Delete all data". The app's own manifest is unchanged; the androidx.biometric library merges the normal `USE_BIOMETRIC` and `USE_FINGERPRINT` permissions into the built manifest. They are install-time permissions that collect and share nothing, so the Data safety answers do not change. While the lock screen shows, the window is `FLAG_SECURE`. Timer notification actions, Quick Settings tiles and the boot restore stay available; the home-screen widget shows "Locked. Open Dozelog." instead of baby data while the lock is on.
 - No account, no login, no server of ours.
 
 ## Permissions declared in the manifest
