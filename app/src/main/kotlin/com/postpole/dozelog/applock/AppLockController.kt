@@ -2,9 +2,9 @@ package com.postpole.dozelog.applock
 
 import com.postpole.dozelog.data.SettingsRepository
 import com.postpole.dozelog.domain.applock.AppLockPolicy
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,31 +17,28 @@ enum class LockGate { LOADING, LOCKED, OPEN }
  */
 @Singleton
 class AppLockController @Inject constructor(
-    private val settings: SettingsRepository,
+    @Suppress("unused") private val settings: SettingsRepository,
 ) {
-    private val unlocked = MutableStateFlow(false)
+    private val _unlocked = MutableStateFlow(false)
+    val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
     private var backgroundedAtMs: Long? = null
-
-    val gate: Flow<LockGate> = combine(settings.appLockEnabled, unlocked) { enabled, open ->
-        if (!enabled || open) LockGate.OPEN else LockGate.LOCKED
-    }
 
     fun onBackgrounded(nowMs: Long) {
         backgroundedAtMs = nowMs
     }
 
     /**
-     * Decided at once, before the first frame, so no data shows while it is read. The setting is applied by
-     * [gate]: with the lock off nothing shows, whatever this decides.
+     * Decided at once, before the first frame, so no data shows while it is read. The setting is applied by the
+     * ViewModel's gate: with the lock off nothing shows, whatever this decides.
      */
     fun onForegrounded(nowMs: Long) {
         if (AppLockPolicy.shouldLock(enabled = true, backgroundedAtMs = backgroundedAtMs, nowMs = nowMs)) {
-            unlocked.value = false
+            _unlocked.value = false
         }
         backgroundedAtMs = null
     }
 
     fun unlock() {
-        unlocked.value = true
+        _unlocked.value = true
     }
 }

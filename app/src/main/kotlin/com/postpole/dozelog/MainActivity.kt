@@ -11,7 +11,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +21,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.postpole.dozelog.ads.ConsentManager
 import com.postpole.dozelog.applock.AppLockViewModel
+import com.postpole.dozelog.applock.AppLockWindow
 import com.postpole.dozelog.applock.BiometricAuthenticator
 import com.postpole.dozelog.applock.LockGate
 import com.postpole.dozelog.ui.applock.AppLockScreen
@@ -56,6 +57,8 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) timerRoute.value = timerRouteFrom(intent)
+        // Secure from the very first frame; the effect in setContent relaxes it once the setting says the lock is off.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         authenticator.attach(this)
         update = InAppUpdate(this, onError = telemetry::recordNonFatal)
         if (savedInstanceState == null) update.check()
@@ -73,14 +76,9 @@ class MainActivity : FragmentActivity() {
                 val start by viewModel.startRoute.collectAsStateWithLifecycle()
                 val dbState by viewModel.databaseState.collectAsStateWithLifecycle()
                 val gate by lockViewModel.gate.collectAsStateWithLifecycle()
-                // A blank recents thumbnail while locked (and while the setting is still loading).
-                LaunchedEffect(gate) {
-                    if (gate == LockGate.OPEN) {
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    } else {
-                        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    }
-                }
+                val lockEnabled by lockViewModel.lockEnabled.collectAsStateWithLifecycle()
+                // A blank recents thumbnail for as long as the lock is on (not only while locked).
+                SideEffect { AppLockWindow.apply(this@MainActivity, lockEnabled, gate) }
                 when (gate) {
                     LockGate.LOADING -> Unit
                     LockGate.LOCKED -> AppLockScreen(onUnlock = lockViewModel::unlock)

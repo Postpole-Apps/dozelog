@@ -138,6 +138,8 @@ class AppLockViewModelTest {
         val auth = FakeAuthenticator(succeeds = false)
         val vm = vm(auth)
         vm.setEnabled(true)
+        Thread.sleep(100)
+        shadowOf(Looper.getMainLooper()).idle()
         assertFalse(enabled())
         auth.succeeds = true
         vm.setEnabled(true)
@@ -147,11 +149,48 @@ class AppLockViewModelTest {
         awaitGate(vm, LockGate.OPEN)
     }
 
-    @Test fun turningOffNeedsNoAuthentication() {
+    @Test fun turningOffNeedsASuccessfulAuthentication() {
         runBlocking { settings.setAppLockEnabled(true) }
-        val auth = FakeAuthenticator()
-        vm(auth).setEnabled(false)
+        val auth = FakeAuthenticator(succeeds = false)
+        val vm = vm(auth)
+        vm.setEnabled(false)
+        assertEquals(1, auth.prompts)
+        // Cancelled or failed: the lock stays on, nothing was written.
+        shadowOf(Looper.getMainLooper()).idle()
+        Thread.sleep(100)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(enabled())
+        auth.succeeds = true
+        vm.setEnabled(false)
         assertFalse(awaitEnabled(false))
-        assertEquals(0, auth.prompts)
+        assertEquals(2, auth.prompts)
+    }
+
+    @Test fun turningOffWithoutAScreenLockStillNeedsTheAuthenticationResult() {
+        runBlocking { settings.setAppLockEnabled(true) }
+        val auth = FakeAuthenticator(canAuth = false, succeeds = false)
+        vm(auth).setEnabled(false)
+        assertEquals(1, auth.prompts)
+        Thread.sleep(100)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(enabled())
+    }
+
+    @Test fun returningPastTheTimeoutLocksAtOnceWithoutAnUnlockedFrame() {
+        runBlocking { settings.setAppLockEnabled(true) }
+        val vm = vm(FakeAuthenticator())
+        vm.unlock()
+        awaitGate(vm, LockGate.OPEN)
+        vm.onBackgrounded(10_000L)
+        // No waiting and no looper idling: the gate is already LOCKED when onStart returns.
+        vm.onForegrounded(10_000L + 61_000L)
+        assertEquals(LockGate.LOCKED, vm.gate.value)
+    }
+
+    @Test fun lockEnabledIsNullUntilLoadedThenFollowsTheSetting() {
+        val vm = vm(FakeAuthenticator())
+        runBlocking { withTimeout(5_000) { vm.lockEnabled.first { it == false } } }
+        runBlocking { settings.setAppLockEnabled(true) }
+        runBlocking { withTimeout(5_000) { vm.lockEnabled.first { it == true } } }
     }
 }

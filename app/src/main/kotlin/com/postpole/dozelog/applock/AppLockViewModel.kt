@@ -7,8 +7,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -27,8 +29,37 @@ class AppLockViewModel @Inject constructor(
     private val controller: AppLockController,
     private val authenticator: AppAuthenticator,
 ) : ViewModel() {
-    val gate: StateFlow<LockGate> = controller.gate
-        .stateIn(viewModelScope, SharingStarted.Eagerly, LockGate.LOADING)
+    private val _lockEnabled = MutableStateFlow<Boolean?>(null)
+
+    /** The stored setting, or null until it has loaded. Drives the window flags that blank the recents thumbnail. */
+    val lockEnabled: StateFlow<Boolean?> = _lockEnabled.asStateFlow()
+
+    private val _gate = MutableStateFlow(LockGate.LOADING)
+
+    /**
+     * Updated by plain assignment on the main thread, never through an operator chain, so a lock decided in
+     * [onForegrounded] is already in place before the next frame is drawn.
+     */
+    val gate: StateFlow<LockGate> = _gate.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            settings.appLockEnabled.collect {
+                _lockEnabled.value = it
+                refreshGate()
+            }
+        }
+        viewModelScope.launch { controller.unlocked.collect { refreshGate() } }
+    }
+
+    private fun refreshGate() {
+        val enabled = _lockEnabled.value
+        _gate.value = when {
+            enabled == null -> LockGate.LOADING
+            !enabled || controller.unlocked.value -> LockGate.OPEN
+            else -> LockGate.LOCKED
+        }
+    }
 
     val enabled: StateFlow<Boolean> = settings.appLockEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -38,7 +69,10 @@ class AppLockViewModel @Inject constructor(
 
     private var authenticating = false
 
-    fun onForegrounded(nowMs: Long) = controller.onForegrounded(nowMs)
+    fun onForegrounded(nowMs: Long) {
+        controller.onForegrounded(nowMs)
+        refreshGate()
+    }
 
     fun onBackgrounded(nowMs: Long) = controller.onBackgrounded(nowMs)
 
@@ -60,16 +94,12 @@ class AppLockViewModel @Inject constructor(
     }
 
     /**
-     * Turning off needs nothing. Turning on needs a device screen lock, then one successful authentication; until
-     * then the switch stays off.
+     * Both directions need one successful authentication; until then the switch stays as it was. Turning on also
+     * needs a device screen lock first.
      */
     fun setEnabled(on: Boolean) {
-        if (!on) {
-            viewModelScope.launch { settings.setAppLockEnabled(false) }
-            return
-        }
         if (authenticating) return
-        if (!authenticator.canAuthenticate()) {
+        if (on && !authenticator.canAuthenticate()) {
             _events.trySend(AppLockEvent.NoScreenLock)
             return
         }
@@ -77,14 +107,15 @@ class AppLockViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 if (authenticator.authenticate()) {
-                    settings.setAppLockEnabled(true)
-                    // They just proved it is them: do not lock them out of the screen they are on.
-                    controller.unlock()
+                    // They just proved it is them: do not lock them out of the screen they are on. Unlock first
+                    // so the gate never shows the lock screen between the write and the unlock.
+                    if (on) controller.unlock()
+                    settings.setAppLockEnabled(on)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // The switch stays off.
+                // The switch stays as it was.
             } finally {
                 authenticating = false
             }
