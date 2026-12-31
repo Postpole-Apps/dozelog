@@ -136,6 +136,12 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // `-PstoreAssetsDir=<dir>` lets StoreAssetsTest render the Play store assets into <dir>.
+        // Without it that test is skipped.
+        unitTests.all { test ->
+            val dir = providers.gradleProperty("storeAssetsDir").orNull
+            if (dir != null) test.systemProperty("storeAssetsDir", rootProject.file(dir).absolutePath)
+        }
     }
 
     // Robolectric reads the merged debug assets, so MigrationTestHelper finds the exported Room
